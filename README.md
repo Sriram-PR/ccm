@@ -48,6 +48,11 @@ Sharing
 Usage Tracking
   ccm usage [profile]              Token usage in sliding window
 
+Configuration
+  ccm config show                  Print current configuration
+  ccm config set <key> <value>     Set a config value
+  ccm config get <key>             Get a config value
+
 Git Sync (plans & memory only)
   ccm sync init [--repo <url>]     Initialize git sync
   ccm sync                         Commit, pull, push
@@ -86,7 +91,7 @@ ccm use work
 # >>> Switching to 'personal'
 ```
 
-Configure in `~/.ccm/config.toml`:
+Configure via `ccm config set` or edit `~/.ccm/config.toml` directly:
 
 ```toml
 default_profile = "work"
@@ -96,6 +101,11 @@ auto_switch = true
 window_hours = 5
 window_token_threshold = 5000000
 rotation_order = ["work", "personal"]
+
+[sync]
+repo = ""
+auto_sync = false
+auto_commit = true
 ```
 
 ### Git Sync
