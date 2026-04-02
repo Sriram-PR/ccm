@@ -1,0 +1,127 @@
+package cmd
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"syscall"
+
+	"github.com/Sriram-PR/ccm/internal/config"
+	"github.com/Sriram-PR/ccm/internal/profile"
+	"github.com/Sriram-PR/ccm/internal/usage"
+	"github.com/spf13/cobra"
+)
+
+func init() {
+	useCmd := &cobra.Command{
+		Use:   "use <profile> [-- claude-args...]",
+		Short: "Launch Claude Code with a profile",
+		Long: `Launch Claude Code using the specified profile's credentials.
+All arguments after -- are passed directly to claude.
+
+Examples:
+  ccm use work
+  ccm use personal -- -r
+  ccm use work -- -p "fix the bug"`,
+		Args:               cobra.ArbitraryArgs,
+		DisableFlagParsing: true,
+		RunE:               runUse,
+	}
+	rootCmd.AddCommand(useCmd)
+}
+
+func runUse(cmd *cobra.Command, args []string) error {
+	if err := config.EnsureDirs(); err != nil {
+		return err
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("loading config: %w", err)
+	}
+
+	// Parse profile name and claude args
+	var profileName string
+	var claudeArgs []string
+
+	if len(args) == 0 {
+		profileName = cfg.DefaultProfile
+		if profileName == "" {
+			return fmt.Errorf("no profile specified and no default set — run: ccm use <profile>")
+		}
+	} else {
+		// Check if first arg is -- (no profile, just claude args)
+		if args[0] == "--" {
+			profileName = cfg.DefaultProfile
+			if profileName == "" {
+				return fmt.Errorf("no profile specified and no default set")
+			}
+			claudeArgs = args[1:]
+		} else if args[0] == "--help" || args[0] == "-h" {
+			return cmd.Help()
+		} else {
+			profileName = args[0]
+			// Find -- separator
+			for i := 1; i < len(args); i++ {
+				if args[i] == "--" {
+					claudeArgs = args[i+1:]
+					break
+				}
+			}
+		}
+	}
+
+	p, err := profile.Get(profileName)
+	if err != nil {
+		return err
+	}
+
+	if !p.IsAuthenticated() {
+		fmt.Printf("%s Profile '%s' is not authenticated. Launching Claude to log in...\n\n", yellow("warn"), bold(profileName))
+	}
+
+	// Auto-switch: check usage threshold
+	if cfg.Usage.AutoSwitch {
+		cache, err := usage.LoadCache()
+		if err == nil {
+			_ = usage.UpdateProfile(cache, profileName, p.Dir)
+			_ = usage.SaveCache(cache)
+
+			switched, didSwitch := usage.CheckThreshold(cache, profileName, cfg.Usage)
+			if didSwitch {
+				summary := usage.GetWindowSummary(cache, profileName, cfg.Usage.WindowHours)
+				fmt.Printf("%s Profile '%s' exceeded threshold (%s tokens in %dh window)\n",
+					yellow(">>>"), bold(profileName),
+					formatTokens(summary.TotalTokens), cfg.Usage.WindowHours)
+				fmt.Printf("%s Switching to '%s'\n", yellow(">>>"), bold(switched))
+
+				profileName = switched
+				p, err = profile.Get(profileName)
+				if err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	fmt.Printf("%s Using profile: %s", blue("info"), bold(profileName))
+	sub := p.SubscriptionType()
+	if sub != "" {
+		fmt.Printf(" (%s)", dim(sub))
+	}
+	fmt.Println()
+
+	// Find claude binary
+	claudeBin, err := exec.LookPath("claude")
+	if err != nil {
+		return fmt.Errorf("claude not found in PATH")
+	}
+
+	// Build env with CLAUDE_CONFIG_DIR
+	env := os.Environ()
+	env = append(env, "CLAUDE_CONFIG_DIR="+p.Dir)
+
+	// exec replaces this process with claude
+	argv := append([]string{"claude"}, claudeArgs...)
+	return syscall.Exec(claudeBin, argv, env)
+}

@@ -1,0 +1,203 @@
+package cmd
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+
+	"github.com/Sriram-PR/ccm/internal/config"
+	"github.com/Sriram-PR/ccm/internal/profile"
+	"github.com/fatih/color"
+	"github.com/spf13/cobra"
+)
+
+var bold = color.New(color.Bold).SprintFunc()
+var green = color.New(color.FgGreen).SprintFunc()
+var red = color.New(color.FgRed).SprintFunc()
+var blue = color.New(color.FgBlue).SprintFunc()
+var dim = color.New(color.Faint).SprintFunc()
+var yellow = color.New(color.FgYellow).SprintFunc()
+
+func init() {
+	profileCmd := &cobra.Command{
+		Use:     "profile",
+		Aliases: []string{"p"},
+		Short:   "Manage Claude Code profiles",
+	}
+
+	profileCmd.AddCommand(profileAddCmd())
+	profileCmd.AddCommand(profileImportCmd())
+	profileCmd.AddCommand(profileLsCmd())
+	profileCmd.AddCommand(profileRmCmd())
+
+	rootCmd.AddCommand(profileCmd)
+}
+
+func profileAddCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "add <name>",
+		Short: "Create a profile and authenticate",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name := args[0]
+			if err := config.EnsureDirs(); err != nil {
+				return err
+			}
+
+			p, err := profile.Create(name)
+			if err != nil {
+				return err
+			}
+
+			fmt.Printf("%s Created profile '%s'\n", green("done"), bold(name))
+			fmt.Printf("  Config dir: %s\n", dim(p.Dir))
+			fmt.Println()
+			fmt.Println("Launching Claude Code to authenticate...")
+			fmt.Printf("%s Complete the login flow, then exit with /exit or Ctrl+C\n", dim("hint"))
+			fmt.Println()
+
+			c := exec.Command("claude")
+			c.Env = append(os.Environ(), "CLAUDE_CONFIG_DIR="+p.Dir)
+			c.Stdin = os.Stdin
+			c.Stdout = os.Stdout
+			c.Stderr = os.Stderr
+			_ = c.Run()
+
+			if p.IsAuthenticated() {
+				fmt.Printf("\n%s Profile '%s' authenticated\n", green("done"), bold(name))
+			} else {
+				fmt.Printf("\n%s Profile '%s' created but not authenticated. Run: ccm use %s\n", yellow("warn"), bold(name), name)
+			}
+			return nil
+		},
+	}
+}
+
+func profileImportCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "import <name> [source-dir]",
+		Short: "Import existing ~/.claude as a profile",
+		Args:  cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name := args[0]
+			source := filepath.Join(os.Getenv("HOME"), ".claude")
+			if len(args) > 1 {
+				source = args[1]
+			}
+
+			if err := config.EnsureDirs(); err != nil {
+				return err
+			}
+
+			fmt.Printf("%s Importing from %s...\n", blue("info"), dim(source))
+			p, err := profile.Import(name, source)
+			if err != nil {
+				return err
+			}
+
+			fmt.Printf("%s Profile '%s' imported\n", green("done"), bold(name))
+			fmt.Printf("  Config dir: %s\n", dim(p.Dir))
+
+			if p.IsAuthenticated() {
+				sub := p.SubscriptionType()
+				if sub != "" {
+					fmt.Printf("  Account:    %s\n", sub)
+				}
+			}
+			return nil
+		},
+	}
+}
+
+func profileLsCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "ls",
+		Aliases: []string{"list", "l"},
+		Short:   "List all profiles",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := config.EnsureDirs(); err != nil {
+				return err
+			}
+
+			profiles, err := profile.List()
+			if err != nil {
+				return err
+			}
+
+			if len(profiles) == 0 {
+				fmt.Printf("No profiles yet. Run: %s\n", bold("ccm profile add <name>"))
+				return nil
+			}
+
+			cfg, _ := config.Load()
+
+			fmt.Println(bold("Profiles"))
+			fmt.Println()
+			for _, p := range profiles {
+				auth := red("not authenticated")
+				if p.IsAuthenticated() {
+					sub := p.SubscriptionType()
+					if sub != "" {
+						auth = green(sub)
+					} else {
+						auth = green("authenticated")
+					}
+				}
+
+				link := dim("isolated")
+				if p.IsLinked() {
+					link = blue("linked")
+				}
+
+				defaultMarker := ""
+				if p.Name == cfg.DefaultProfile {
+					defaultMarker = yellow(" (default)")
+				}
+
+				fmt.Printf("  %s %s%s\n", green("●"), bold(p.Name), defaultMarker)
+				fmt.Printf("    %s  %s\n", auth, link)
+			}
+			return nil
+		},
+	}
+}
+
+func profileRmCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "rm <name>",
+		Aliases: []string{"remove"},
+		Short:   "Remove a profile",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name := args[0]
+
+			cfg, _ := config.Load()
+			if cfg.DefaultProfile == name {
+				return fmt.Errorf("cannot remove the default profile '%s' — change the default first", name)
+			}
+
+			p, err := profile.Get(name)
+			if err != nil {
+				return err
+			}
+
+			if !p.IsLinked() {
+				fmt.Printf("%s Profile '%s' has local project data that will be deleted.\n", yellow("warn"), bold(name))
+				fmt.Print("Continue? [y/N] ")
+				var ans string
+				fmt.Scanln(&ans)
+				if ans != "y" && ans != "Y" {
+					fmt.Println("Aborted.")
+					return nil
+				}
+			}
+
+			if err := profile.Remove(name); err != nil {
+				return err
+			}
+			fmt.Printf("%s Profile '%s' removed\n", green("done"), bold(name))
+			return nil
+		},
+	}
+}

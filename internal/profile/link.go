@@ -1,0 +1,211 @@
+package profile
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"github.com/Sriram-PR/ccm/internal/config"
+)
+
+// SharedItems lists what gets symlinked from a profile to the shared directory.
+var SharedItems = []string{"projects", "plans", "plugins", "settings.json"}
+
+// Link symlinks shared items from a profile into the shared directory.
+// If the profile has existing data for an item, it is merged into shared first.
+func Link(p Profile) error {
+	sharedDir := config.SharedDir()
+
+	for _, item := range SharedItems {
+		profileItem := filepath.Join(p.Dir, item)
+		sharedItem := filepath.Join(sharedDir, item)
+
+		// Already a symlink pointing to shared — skip
+		if target, err := os.Readlink(profileItem); err == nil {
+			abs, _ := filepath.Abs(target)
+			sharedAbs, _ := filepath.Abs(sharedItem)
+			if abs == sharedAbs {
+				continue
+			}
+		}
+
+		// Check if profile has real data for this item
+		fi, err := os.Lstat(profileItem)
+		if err == nil && fi.Mode()&os.ModeSymlink == 0 {
+			// Real file/dir exists — merge into shared
+			if fi.IsDir() {
+				if err := mergeDir(profileItem, sharedItem); err != nil {
+					return fmt.Errorf("merging %s: %w", item, err)
+				}
+				if err := os.RemoveAll(profileItem); err != nil {
+					return fmt.Errorf("removing %s after merge: %w", profileItem, err)
+				}
+			} else {
+				// Regular file (e.g. settings.json)
+				if _, err := os.Stat(sharedItem); os.IsNotExist(err) {
+					if err := os.MkdirAll(filepath.Dir(sharedItem), 0755); err != nil {
+						return err
+					}
+					if err := copyFile(profileItem, sharedItem); err != nil {
+						return fmt.Errorf("copying %s to shared: %w", item, err)
+					}
+				}
+				if err := os.Remove(profileItem); err != nil {
+					return fmt.Errorf("removing %s: %w", profileItem, err)
+				}
+			}
+		} else if os.IsNotExist(err) {
+			// Nothing exists in profile — ensure shared item exists
+			if isDir := isDirItem(item); isDir {
+				if err := os.MkdirAll(sharedItem, 0755); err != nil {
+					return err
+				}
+			}
+		}
+
+		// Remove stale symlink if present
+		if fi, err := os.Lstat(profileItem); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+			os.Remove(profileItem)
+		}
+
+		// Create symlink: profile/item -> shared/item
+		if err := os.MkdirAll(filepath.Dir(profileItem), 0755); err != nil {
+			return err
+		}
+		if err := os.Symlink(sharedItem, profileItem); err != nil {
+			return fmt.Errorf("symlinking %s: %w", item, err)
+		}
+	}
+	return nil
+}
+
+// Unlink removes symlinks and copies shared data back into the profile.
+func Unlink(p Profile) error {
+	sharedDir := config.SharedDir()
+
+	for _, item := range SharedItems {
+		profileItem := filepath.Join(p.Dir, item)
+		sharedItem := filepath.Join(sharedDir, item)
+
+		fi, err := os.Lstat(profileItem)
+		if err != nil {
+			continue // item doesn't exist, nothing to unlink
+		}
+		if fi.Mode()&os.ModeSymlink == 0 {
+			continue // not a symlink, skip
+		}
+
+		// Remove symlink
+		if err := os.Remove(profileItem); err != nil {
+			return fmt.Errorf("removing symlink %s: %w", profileItem, err)
+		}
+
+		// Copy data back from shared
+		sharedFi, err := os.Stat(sharedItem)
+		if err != nil {
+			continue // shared item doesn't exist
+		}
+		if sharedFi.IsDir() {
+			if err := copyDir(sharedItem, profileItem); err != nil {
+				return fmt.Errorf("copying %s back: %w", item, err)
+			}
+		} else {
+			if err := copyFile(sharedItem, profileItem); err != nil {
+				return fmt.Errorf("copying %s back: %w", item, err)
+			}
+		}
+	}
+	return nil
+}
+
+// LinkAll links all existing profiles to the shared directory.
+func LinkAll() ([]string, error) {
+	profiles, err := List()
+	if err != nil {
+		return nil, err
+	}
+	var linked []string
+	for _, p := range profiles {
+		if err := Link(p); err != nil {
+			return linked, fmt.Errorf("linking '%s': %w", p.Name, err)
+		}
+		linked = append(linked, p.Name)
+	}
+	return linked, nil
+}
+
+// UnlinkAll unlinks all profiles from the shared directory.
+func UnlinkAll() ([]string, error) {
+	profiles, err := List()
+	if err != nil {
+		return nil, err
+	}
+	var unlinked []string
+	for _, p := range profiles {
+		if !p.IsLinked() {
+			continue
+		}
+		if err := Unlink(p); err != nil {
+			return unlinked, fmt.Errorf("unlinking '%s': %w", p.Name, err)
+		}
+		unlinked = append(unlinked, p.Name)
+	}
+	return unlinked, nil
+}
+
+// CountSharedProjects returns the number of project directories in the shared store.
+func CountSharedProjects(sharedDir string) (int, error) {
+	entries, err := os.ReadDir(filepath.Join(sharedDir, "projects"))
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, e := range entries {
+		if e.IsDir() {
+			count++
+		}
+	}
+	return count, nil
+}
+
+// mergeDir copies files from src into dst without overwriting existing files.
+func mergeDir(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, path)
+		target := filepath.Join(dst, rel)
+
+		if d.IsDir() {
+			return os.MkdirAll(target, 0755)
+		}
+
+		// Don't overwrite existing files in shared
+		if _, err := os.Stat(target); err == nil {
+			return nil
+		}
+
+		return copyFile(path, target)
+	})
+}
+
+func copyFile(src, dst string) error {
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+		return err
+	}
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, data, info.Mode())
+}
+
+func isDirItem(item string) bool {
+	return item == "projects" || item == "plans" || item == "plugins"
+}

@@ -1,0 +1,203 @@
+package profile
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/Sriram-PR/ccm/internal/config"
+)
+
+// Profile represents a Claude Code account profile.
+type Profile struct {
+	Name string
+	Dir  string // absolute path to the profile directory (= CLAUDE_CONFIG_DIR)
+}
+
+// Credentials is the minimal structure of .credentials.json.
+type Credentials struct {
+	ClaudeAiOauth *OAuthInfo `json:"claudeAiOauth"`
+}
+
+type OAuthInfo struct {
+	AccessToken      string   `json:"accessToken"`
+	RefreshToken     string   `json:"refreshToken"`
+	ExpiresAt        int64    `json:"expiresAt"`
+	Scopes           []string `json:"scopes"`
+	SubscriptionType string   `json:"subscriptionType"`
+	RateLimitTier    string   `json:"rateLimitTier"`
+}
+
+// List returns all profiles.
+func List() ([]Profile, error) {
+	entries, err := os.ReadDir(config.ProfilesDir())
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var profiles []Profile
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		profiles = append(profiles, Profile{
+			Name: e.Name(),
+			Dir:  filepath.Join(config.ProfilesDir(), e.Name()),
+		})
+	}
+	return profiles, nil
+}
+
+// Get returns a profile by name, or an error if it doesn't exist.
+func Get(name string) (Profile, error) {
+	dir := filepath.Join(config.ProfilesDir(), name)
+	info, err := os.Stat(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return Profile{}, fmt.Errorf("profile '%s' does not exist — run: ccm profile add %s", name, name)
+		}
+		return Profile{}, err
+	}
+	if !info.IsDir() {
+		return Profile{}, fmt.Errorf("profile '%s' is not a directory", name)
+	}
+	return Profile{Name: name, Dir: dir}, nil
+}
+
+// Create creates a new empty profile directory.
+func Create(name string) (Profile, error) {
+	if err := ValidateName(name); err != nil {
+		return Profile{}, err
+	}
+	dir := filepath.Join(config.ProfilesDir(), name)
+	if _, err := os.Stat(dir); err == nil {
+		return Profile{}, fmt.Errorf("profile '%s' already exists", name)
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return Profile{}, fmt.Errorf("creating profile directory: %w", err)
+	}
+	return Profile{Name: name, Dir: dir}, nil
+}
+
+// Import copies an existing Claude config directory as a new profile.
+func Import(name, sourceDir string) (Profile, error) {
+	if err := ValidateName(name); err != nil {
+		return Profile{}, err
+	}
+	dir := filepath.Join(config.ProfilesDir(), name)
+	if _, err := os.Stat(dir); err == nil {
+		return Profile{}, fmt.Errorf("profile '%s' already exists", name)
+	}
+
+	src, err := os.Stat(sourceDir)
+	if err != nil {
+		return Profile{}, fmt.Errorf("source directory '%s' not found", sourceDir)
+	}
+	if !src.IsDir() {
+		return Profile{}, fmt.Errorf("source '%s' is not a directory", sourceDir)
+	}
+
+	// Use cp -r to copy the directory
+	if err := copyDir(sourceDir, dir); err != nil {
+		return Profile{}, fmt.Errorf("copying %s to %s: %w", sourceDir, dir, err)
+	}
+	return Profile{Name: name, Dir: dir}, nil
+}
+
+// Remove deletes a profile directory.
+func Remove(name string) error {
+	p, err := Get(name)
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(p.Dir)
+}
+
+// IsAuthenticated checks if the profile has credentials.
+func (p Profile) IsAuthenticated() bool {
+	_, err := os.Stat(filepath.Join(p.Dir, ".credentials.json"))
+	return err == nil
+}
+
+// IsLinked checks if the profile's projects directory is a symlink.
+func (p Profile) IsLinked() bool {
+	fi, err := os.Lstat(filepath.Join(p.Dir, "projects"))
+	if err != nil {
+		return false
+	}
+	return fi.Mode()&os.ModeSymlink != 0
+}
+
+// LoadCredentials reads and parses the credentials file.
+func (p Profile) LoadCredentials() (*Credentials, error) {
+	data, err := os.ReadFile(filepath.Join(p.Dir, ".credentials.json"))
+	if err != nil {
+		return nil, err
+	}
+	var creds Credentials
+	if err := json.Unmarshal(data, &creds); err != nil {
+		return nil, err
+	}
+	return &creds, nil
+}
+
+// SubscriptionType returns the account tier (e.g., "pro", "max").
+func (p Profile) SubscriptionType() string {
+	creds, err := p.LoadCredentials()
+	if err != nil || creds.ClaudeAiOauth == nil {
+		return ""
+	}
+	return creds.ClaudeAiOauth.SubscriptionType
+}
+
+// ValidateName checks that a profile name is valid (alphanumeric + hyphens).
+func ValidateName(name string) error {
+	if name == "" {
+		return fmt.Errorf("profile name cannot be empty")
+	}
+	if name == "shared" || name == "." || name == ".." {
+		return fmt.Errorf("'%s' is a reserved name", name)
+	}
+	for _, c := range name {
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+			return fmt.Errorf("profile name can only contain alphanumeric characters, hyphens, and underscores")
+		}
+	}
+	if strings.HasPrefix(name, "-") || strings.HasPrefix(name, "_") {
+		return fmt.Errorf("profile name cannot start with a hyphen or underscore")
+	}
+	return nil
+}
+
+func copyDir(src, dst string) error {
+	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		relPath, _ := filepath.Rel(src, path)
+		targetPath := filepath.Join(dst, relPath)
+
+		if info.IsDir() {
+			return os.MkdirAll(targetPath, info.Mode())
+		}
+
+		// Handle symlinks
+		if info.Mode()&os.ModeSymlink != 0 {
+			link, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			return os.Symlink(link, targetPath)
+		}
+
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(targetPath, data, info.Mode())
+	})
+}
