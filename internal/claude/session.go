@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -109,12 +110,11 @@ func FindSessionFiles(profileDir string) ([]string, error) {
 		if d.IsDir() {
 			return nil
 		}
-		if filepath.Ext(path) == ".jsonl" {
-			// Exclude subagent files
+		if filepath.Ext(path) == ".jsonl" && !containsSubagent(path) {
+			// Only include top-level session files: <project>/<uuid>.jsonl
 			rel, _ := filepath.Rel(projectsDir, path)
-			// Pattern: <project>/<uuid>.jsonl (depth 2)
-			parts := filepath.SplitList(rel)
-			if len(parts) <= 2 || !containsSubagent(path) {
+			parts := strings.Split(rel, string(filepath.Separator))
+			if len(parts) == 2 {
 				files = append(files, path)
 			}
 		}
