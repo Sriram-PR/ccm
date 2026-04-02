@@ -195,13 +195,24 @@ func copyDir(src, dst string) error {
 			return os.MkdirAll(targetPath, info.Mode())
 		}
 
-		// Handle symlinks
+		// Dereference symlinks: copy target content instead of reproducing the link
 		if info.Mode()&os.ModeSymlink != 0 {
-			link, err := os.Readlink(path)
+			realPath, err := filepath.EvalSymlinks(path)
+			if err != nil {
+				return fmt.Errorf("resolving symlink %s: %w", path, err)
+			}
+			realInfo, err := os.Stat(realPath)
+			if err != nil {
+				return fmt.Errorf("stat symlink target %s: %w", realPath, err)
+			}
+			if realInfo.IsDir() {
+				return os.MkdirAll(targetPath, realInfo.Mode())
+			}
+			data, err := os.ReadFile(realPath)
 			if err != nil {
 				return err
 			}
-			return os.Symlink(link, targetPath)
+			return os.WriteFile(targetPath, data, realInfo.Mode())
 		}
 
 		data, err := os.ReadFile(path)
