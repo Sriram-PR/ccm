@@ -42,14 +42,19 @@ func Init(repo string) error {
 		}
 
 		// Move .git and any files into shared
-		entries, _ := os.ReadDir(tmpDir)
+		entries, err := os.ReadDir(tmpDir)
+		if err != nil {
+			return fmt.Errorf("reading cloned repo: %w", err)
+		}
 		for _, e := range entries {
 			src := filepath.Join(tmpDir, e.Name())
 			dst := filepath.Join(sharedDir, e.Name())
 			if _, err := os.Stat(dst); err == nil {
 				continue // don't overwrite existing
 			}
-			os.Rename(src, dst)
+			if err := os.Rename(src, dst); err != nil {
+				return fmt.Errorf("moving %s to shared: %w", e.Name(), err)
+			}
 		}
 		return nil
 	}
