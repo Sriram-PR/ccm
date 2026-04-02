@@ -81,6 +81,8 @@ func Link(p Profile) error {
 }
 
 // Unlink removes symlinks and copies shared data back into the profile.
+// Copies data to a temp location first, then removes symlink, then renames
+// into place — so a crash never leaves the profile without data.
 func Unlink(p Profile) error {
 	sharedDir := config.SharedDir()
 
@@ -96,24 +98,38 @@ func Unlink(p Profile) error {
 			continue // not a symlink, skip
 		}
 
-		// Remove symlink
-		if err := os.Remove(profileItem); err != nil {
-			return fmt.Errorf("removing symlink %s: %w", profileItem, err)
-		}
-
-		// Copy data back from shared
+		// Copy shared data to a temp location first
 		sharedFi, err := os.Stat(sharedItem)
 		if err != nil {
-			continue // shared item doesn't exist
+			// shared item doesn't exist; just remove the dangling symlink
+			if err := os.Remove(profileItem); err != nil {
+				return fmt.Errorf("removing symlink %s: %w", profileItem, err)
+			}
+			continue
 		}
+
+		tmpItem := profileItem + ".unlink-tmp"
 		if sharedFi.IsDir() {
-			if err := copyDir(sharedItem, profileItem); err != nil {
+			if err := copyDir(sharedItem, tmpItem); err != nil {
+				os.RemoveAll(tmpItem)
 				return fmt.Errorf("copying %s back: %w", item, err)
 			}
 		} else {
-			if err := copyFile(sharedItem, profileItem); err != nil {
+			if err := copyFile(sharedItem, tmpItem); err != nil {
+				os.Remove(tmpItem)
 				return fmt.Errorf("copying %s back: %w", item, err)
 			}
+		}
+
+		// Now safe to remove the symlink
+		if err := os.Remove(profileItem); err != nil {
+			os.RemoveAll(tmpItem)
+			return fmt.Errorf("removing symlink %s: %w", profileItem, err)
+		}
+
+		// Rename temp copy into place
+		if err := os.Rename(tmpItem, profileItem); err != nil {
+			return fmt.Errorf("moving %s into place: %w", item, err)
 		}
 	}
 	return nil
