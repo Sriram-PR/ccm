@@ -173,6 +173,13 @@ func ValidateName(name string) error {
 	return nil
 }
 
+// ephemeralDirs are directories that should be skipped during profile import.
+var ephemeralDirs = map[string]bool{
+	"sessions":    true,
+	"session-env": true,
+	"file-history": true,
+}
+
 func copyDir(src, dst string) error {
 	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -182,6 +189,9 @@ func copyDir(src, dst string) error {
 		targetPath := filepath.Join(dst, relPath)
 
 		if info.IsDir() {
+			if ephemeralDirs[filepath.Base(path)] && path != src {
+				return filepath.SkipDir
+			}
 			return os.MkdirAll(targetPath, info.Mode())
 		}
 
