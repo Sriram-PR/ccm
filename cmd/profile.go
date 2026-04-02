@@ -69,6 +69,8 @@ func profileAddCmd() *cobra.Command {
 			} else {
 				fmt.Printf("\n%s Profile '%s' created but not authenticated. Run: ccm use %s\n", yellow("warn"), bold(name), name)
 			}
+
+			setDefaultIfFirst(name)
 			return nil
 		},
 	}
@@ -105,6 +107,8 @@ func profileImportCmd() *cobra.Command {
 					fmt.Printf("  Account:    %s\n", sub)
 				}
 			}
+
+			setDefaultIfFirst(name)
 			return nil
 		},
 	}
@@ -199,5 +203,14 @@ func profileRmCmd() *cobra.Command {
 			fmt.Printf("%s Profile '%s' removed\n", green("done"), bold(name))
 			return nil
 		},
+	}
+}
+
+func setDefaultIfFirst(name string) {
+	cfg, _ := config.Load()
+	if cfg.DefaultProfile == "" {
+		cfg.DefaultProfile = name
+		_ = config.Save(cfg)
+		fmt.Printf("%s Set '%s' as default profile\n", blue("info"), bold(name))
 	}
 }
