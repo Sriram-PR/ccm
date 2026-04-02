@@ -31,11 +31,6 @@ func runUsage(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	cache, err := usage.LoadCache()
-	if err != nil {
-		return fmt.Errorf("loading usage cache: %w", err)
-	}
-
 	var profiles []profile.Profile
 	if len(args) == 1 {
 		p, err := profile.Get(args[0])
@@ -55,25 +50,31 @@ func runUsage(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// Update cache for all profiles being displayed
-	for _, p := range profiles {
-		if err := usage.UpdateProfile(cache, p.Name, p.Dir); err != nil {
-			fmt.Printf("%s Could not scan usage for '%s': %v\n", yellow("warn"), p.Name, err)
-		}
-	}
-	if err := usage.SaveCache(cache); err != nil {
-		fmt.Printf("%s Could not save usage cache: %v\n", yellow("warn"), err)
-	}
-
+	// Update cache with file lock, then collect summaries for display
 	windowHours := cfg.Usage.WindowHours
 	if windowHours <= 0 {
 		windowHours = 5
 	}
 
+	summaries := make(map[string]usage.WindowSummary)
+	if err := usage.WithLockedCache(func(cache *usage.Cache) error {
+		for _, p := range profiles {
+			if err := usage.UpdateProfile(cache, p.Name, p.Dir); err != nil {
+				fmt.Printf("%s Could not scan usage for '%s': %v\n", yellow("warn"), p.Name, err)
+			}
+		}
+		for _, p := range profiles {
+			summaries[p.Name] = usage.GetWindowSummary(cache, p.Name, windowHours)
+		}
+		return nil
+	}); err != nil {
+		fmt.Printf("%s Could not update usage cache: %v\n", yellow("warn"), err)
+	}
+
 	fmt.Printf("%s (last %d hours)\n\n", bold("Token Usage"), windowHours)
 
 	for _, p := range profiles {
-		summary := usage.GetWindowSummary(cache, p.Name, windowHours)
+		summary := summaries[p.Name]
 
 		thresholdIndicator := ""
 		if cfg.Usage.AutoSwitch && cfg.Usage.WindowTokenThreshold > 0 {

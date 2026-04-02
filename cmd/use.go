@@ -82,24 +82,29 @@ func runUse(cmd *cobra.Command, args []string) error {
 
 	// Auto-switch: check usage threshold
 	if cfg.Usage.AutoSwitch {
-		cache, err := usage.LoadCache()
-		if err == nil {
+		var switched string
+		var didSwitch bool
+		var summary usage.WindowSummary
+
+		_ = usage.WithLockedCache(func(cache *usage.Cache) error {
 			_ = usage.UpdateProfile(cache, profileName, p.Dir)
-			_ = usage.SaveCache(cache)
-
-			switched, didSwitch := usage.CheckThreshold(cache, profileName, cfg.Usage)
+			switched, didSwitch = usage.CheckThreshold(cache, profileName, cfg.Usage)
 			if didSwitch {
-				summary := usage.GetWindowSummary(cache, profileName, cfg.Usage.WindowHours)
-				fmt.Printf("%s Profile '%s' exceeded threshold (%s tokens in %dh window)\n",
-					yellow(">>>"), bold(profileName),
-					formatTokens(summary.TotalTokens), cfg.Usage.WindowHours)
-				fmt.Printf("%s Switching to '%s'\n", yellow(">>>"), bold(switched))
+				summary = usage.GetWindowSummary(cache, profileName, cfg.Usage.WindowHours)
+			}
+			return nil
+		})
 
-				profileName = switched
-				p, err = profile.Get(profileName)
-				if err != nil {
-					return err
-				}
+		if didSwitch {
+			fmt.Printf("%s Profile '%s' exceeded threshold (%s tokens in %dh window)\n",
+				yellow(">>>"), bold(profileName),
+				formatTokens(summary.TotalTokens), cfg.Usage.WindowHours)
+			fmt.Printf("%s Switching to '%s'\n", yellow(">>>"), bold(switched))
+
+			profileName = switched
+			p, err = profile.Get(profileName)
+			if err != nil {
+				return err
 			}
 		}
 	}

@@ -33,18 +33,11 @@ func runPostSession(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Update usage cache
-	cache, err := usage.LoadCache()
-	if err != nil {
-		return fmt.Errorf("loading cache: %w", err)
-	}
-
-	if err := usage.UpdateProfile(cache, p.Name, p.Dir); err != nil {
+	// Update usage cache (with file lock to prevent concurrent corruption)
+	if err := usage.WithLockedCache(func(cache *usage.Cache) error {
+		return usage.UpdateProfile(cache, p.Name, p.Dir)
+	}); err != nil {
 		return fmt.Errorf("updating usage: %w", err)
-	}
-
-	if err := usage.SaveCache(cache); err != nil {
-		return fmt.Errorf("saving cache: %w", err)
 	}
 
 	// Auto-sync if configured

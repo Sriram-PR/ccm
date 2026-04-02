@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/Sriram-PR/ccm/internal/claude"
@@ -68,13 +70,53 @@ func LoadCache() (*Cache, error) {
 	return &c, nil
 }
 
-// SaveCache writes the usage cache to disk.
+// SaveCache writes the usage cache to disk atomically.
 func SaveCache(c *Cache) error {
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(config.UsagePath(), data, 0644)
+	dir := filepath.Dir(config.UsagePath())
+	tmp, err := os.CreateTemp(dir, ".usage-*.json.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return os.Rename(tmpName, config.UsagePath())
+}
+
+// WithLockedCache acquires an exclusive advisory lock on usage.json,
+// loads the cache, calls fn to mutate it, and atomically saves it back.
+func WithLockedCache(fn func(*Cache) error) error {
+	lockPath := config.UsagePath() + ".lock"
+	lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return fmt.Errorf("opening lock file: %w", err)
+	}
+	defer lf.Close()
+
+	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
+		return fmt.Errorf("acquiring lock: %w", err)
+	}
+	defer syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
+
+	cache, err := LoadCache()
+	if err != nil {
+		return err
+	}
+	if err := fn(cache); err != nil {
+		return err
+	}
+	return SaveCache(cache)
 }
 
 // UpdateProfile scans session files for new token usage and updates the cache.
