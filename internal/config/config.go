@@ -60,7 +60,7 @@ func UsagePath() string   { return filepath.Join(CCMHome(), "usage.json") }
 // EnsureDirs creates the base ccm directory structure.
 func EnsureDirs() error {
 	for _, d := range []string{ProfilesDir(), SharedDir()} {
-		if err := os.MkdirAll(d, 0755); err != nil {
+		if err := os.MkdirAll(d, 0700); err != nil {
 			return fmt.Errorf("creating %s: %w", d, err)
 		}
 	}
@@ -86,7 +86,7 @@ func Load() (Config, error) {
 // Save writes the config to disk atomically (write to temp, then rename).
 func Save(cfg Config) error {
 	dir := filepath.Dir(ConfigPath())
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
 	tmp, err := os.CreateTemp(dir, ".config-*.toml.tmp")

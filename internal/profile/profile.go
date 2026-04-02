@@ -77,7 +77,7 @@ func Create(name string) (Profile, error) {
 	if _, err := os.Stat(dir); err == nil {
 		return Profile{}, fmt.Errorf("profile '%s' already exists", name)
 	}
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return Profile{}, fmt.Errorf("creating profile directory: %w", err)
 	}
 	return Profile{Name: name, Dir: dir}, nil

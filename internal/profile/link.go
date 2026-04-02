@@ -44,7 +44,7 @@ func Link(p Profile) error {
 			} else {
 				// Regular file (e.g. settings.json)
 				if _, err := os.Stat(sharedItem); os.IsNotExist(err) {
-					if err := os.MkdirAll(filepath.Dir(sharedItem), 0755); err != nil {
+					if err := os.MkdirAll(filepath.Dir(sharedItem), 0700); err != nil {
 						return err
 					}
 					if err := copyFile(profileItem, sharedItem); err != nil {
@@ -58,7 +58,7 @@ func Link(p Profile) error {
 		} else if os.IsNotExist(err) {
 			// Nothing exists in profile — ensure shared item exists
 			if isDir := isDirItem(item); isDir {
-				if err := os.MkdirAll(sharedItem, 0755); err != nil {
+				if err := os.MkdirAll(sharedItem, 0700); err != nil {
 					return err
 				}
 			}
@@ -70,7 +70,7 @@ func Link(p Profile) error {
 		}
 
 		// Create symlink: profile/item -> shared/item
-		if err := os.MkdirAll(filepath.Dir(profileItem), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(profileItem), 0700); err != nil {
 			return err
 		}
 		if err := os.Symlink(sharedItem, profileItem); err != nil {
@@ -179,7 +179,7 @@ func mergeDir(src, dst string) error {
 		target := filepath.Join(dst, rel)
 
 		if d.IsDir() {
-			return os.MkdirAll(target, 0755)
+			return os.MkdirAll(target, 0700)
 		}
 
 		// Don't overwrite existing files in shared
@@ -196,7 +196,7 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
 		return err
 	}
 	info, err := os.Stat(src)
