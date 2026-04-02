@@ -7,6 +7,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/Sriram-PR/ccm/internal/config"
+	"github.com/Sriram-PR/ccm/internal/profile"
 	"github.com/spf13/cobra"
 )
 
@@ -80,7 +81,14 @@ func configSetCmd() *cobra.Command {
 				}
 				cfg.Usage.WindowTokenThreshold = n
 			case "usage.rotation_order":
-				cfg.Usage.RotationOrder = strings.Split(value, ",")
+				names := strings.Split(value, ",")
+				for i, name := range names {
+					names[i] = strings.TrimSpace(name)
+					if err := profile.ValidateName(names[i]); err != nil {
+						return fmt.Errorf("invalid profile name '%s' in rotation_order: %w", names[i], err)
+					}
+				}
+				cfg.Usage.RotationOrder = names
 			case "sync.repo":
 				cfg.Sync.Repo = value
 			case "sync.auto_sync":
