@@ -83,15 +83,25 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
-// Save writes the config to disk.
+// Save writes the config to disk atomically (write to temp, then rename).
 func Save(cfg Config) error {
-	if err := os.MkdirAll(filepath.Dir(ConfigPath()), 0755); err != nil {
+	dir := filepath.Dir(ConfigPath())
+	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	f, err := os.Create(ConfigPath())
+	tmp, err := os.CreateTemp(dir, ".config-*.toml.tmp")
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	return toml.NewEncoder(f).Encode(cfg)
+	tmpName := tmp.Name()
+	if err := toml.NewEncoder(tmp).Encode(cfg); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return os.Rename(tmpName, ConfigPath())
 }
