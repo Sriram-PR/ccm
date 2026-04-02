@@ -66,7 +66,9 @@ func Link(p Profile) error {
 
 		// Remove stale symlink if present
 		if fi, err := os.Lstat(profileItem); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-			os.Remove(profileItem)
+			if err := os.Remove(profileItem); err != nil {
+				return fmt.Errorf("removing stale symlink %s: %w", profileItem, err)
+			}
 		}
 
 		// Create symlink: profile/item -> shared/item
