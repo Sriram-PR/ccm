@@ -137,10 +137,11 @@ func UpdateProfile(cache *Cache, profileName, profileDir string) error {
 	for _, f := range files {
 		offset := pu.FileOffsets[f]
 		usages, newOffset, err := claude.ParseSessionFile(f, offset)
-		if err != nil {
-			continue // skip problematic files
-		}
+		// Always advance the offset so we don't re-scan the same data
 		pu.FileOffsets[f] = newOffset
+		if err != nil {
+			continue // skip remaining processing for this file
+		}
 
 		for _, u := range usages {
 			pu.Entries = append(pu.Entries, UsageEntry{

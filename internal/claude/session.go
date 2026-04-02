@@ -94,7 +94,33 @@ func ParseSessionFile(path string, byteOffset int64) ([]TokenUsage, int64, error
 		})
 	}
 
-	return usages, currentOffset, scanner.Err()
+	if err := scanner.Err(); err != nil {
+		if err == bufio.ErrTooLong {
+			// Skip past the oversized line to avoid permanently stalling.
+			if _, seekErr := f.Seek(currentOffset, 0); seekErr == nil {
+				buf := make([]byte, 32*1024)
+				for {
+					n, readErr := f.Read(buf)
+					for i := 0; i < n; i++ {
+						currentOffset++
+						if buf[i] == '\n' {
+							return usages, currentOffset, nil
+						}
+					}
+					if readErr != nil {
+						break
+					}
+				}
+			}
+			// Could not find newline — advance to end of file
+			if fi, statErr := f.Stat(); statErr == nil {
+				return usages, fi.Size(), nil
+			}
+		}
+		return usages, currentOffset, err
+	}
+
+	return usages, currentOffset, nil
 }
 
 // FindSessionFiles returns all .jsonl files under a profile's projects directory.
