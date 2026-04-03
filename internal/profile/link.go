@@ -42,11 +42,22 @@ func Link(p Profile) error {
 				if skipped > 0 {
 					fmt.Fprintf(os.Stderr, "warn: %d file(s) in %s already existed in shared and were skipped\n", skipped, item)
 				}
+				// Create temp symlink before removing dir, so a crash always
+				// leaves either the original dir or the temp symlink in place.
+				tmpLink := profileItem + ".link-tmp"
+				os.Remove(tmpLink) // clean up any stale temp
+				if err := os.Symlink(sharedItem, tmpLink); err != nil {
+					return fmt.Errorf("creating temp symlink for %s: %w", item, err)
+				}
 				if err := os.RemoveAll(profileItem); err != nil {
+					os.Remove(tmpLink)
 					return fmt.Errorf("removing %s after merge: %w", profileItem, err)
 				}
+				if err := os.Rename(tmpLink, profileItem); err != nil {
+					return fmt.Errorf("moving symlink into place for %s: %w", item, err)
+				}
 			} else {
-				// Regular file (e.g. settings.json)
+				// Regular file (e.g. settings.json) — atomic swap via temp symlink
 				if _, err := os.Stat(sharedItem); os.IsNotExist(err) {
 					if err := os.MkdirAll(filepath.Dir(sharedItem), 0700); err != nil {
 						return err
@@ -55,8 +66,15 @@ func Link(p Profile) error {
 						return fmt.Errorf("copying %s to shared: %w", item, err)
 					}
 				}
-				if err := os.Remove(profileItem); err != nil {
-					return fmt.Errorf("removing %s: %w", profileItem, err)
+				tmpLink := profileItem + ".link-tmp"
+				os.Remove(tmpLink)
+				if err := os.Symlink(sharedItem, tmpLink); err != nil {
+					return fmt.Errorf("creating temp symlink for %s: %w", item, err)
+				}
+				// Atomic: rename replaces the regular file with the symlink
+				if err := os.Rename(tmpLink, profileItem); err != nil {
+					os.Remove(tmpLink)
+					return fmt.Errorf("swapping %s with symlink: %w", item, err)
 				}
 			}
 		} else if os.IsNotExist(err) {
@@ -68,19 +86,21 @@ func Link(p Profile) error {
 			}
 		}
 
-		// Remove stale symlink if present
+		// Remove stale symlink if present (points to wrong target)
 		if fi, err := os.Lstat(profileItem); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 			if err := os.Remove(profileItem); err != nil {
 				return fmt.Errorf("removing stale symlink %s: %w", profileItem, err)
 			}
 		}
 
-		// Create symlink: profile/item -> shared/item
-		if err := os.MkdirAll(filepath.Dir(profileItem), 0700); err != nil {
-			return err
-		}
-		if err := os.Symlink(sharedItem, profileItem); err != nil {
-			return fmt.Errorf("symlinking %s: %w", item, err)
+		// Create symlink if not yet in place (nothing existed, or stale symlink was removed)
+		if _, err := os.Lstat(profileItem); os.IsNotExist(err) {
+			if err := os.MkdirAll(filepath.Dir(profileItem), 0700); err != nil {
+				return err
+			}
+			if err := os.Symlink(sharedItem, profileItem); err != nil {
+				return fmt.Errorf("symlinking %s: %w", item, err)
+			}
 		}
 	}
 	return nil
