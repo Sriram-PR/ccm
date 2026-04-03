@@ -127,28 +127,20 @@ func restoreBackupIfNeeded(profileDir string) {
 		return
 	}
 
-	// Find the largest .claude.json backup (the full config is ~80KB,
-	// while minimal metadata-only backups are <1KB)
-	var best string
-	var bestSize int64
+	// Find the latest .claude.json backup by timestamp in filename.
+	// Filenames are .claude.json.backup.<timestamp> and ReadDir returns
+	// them sorted lexically, so the last match is the most recent.
+	var latest string
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasPrefix(e.Name(), ".claude.json.backup.") {
-			continue
-		}
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		if info.Size() > bestSize {
-			bestSize = info.Size()
-			best = filepath.Join(backupDir, e.Name())
+		if !e.IsDir() && strings.HasPrefix(e.Name(), ".claude.json.backup.") {
+			latest = filepath.Join(backupDir, e.Name())
 		}
 	}
-	if best == "" {
+	if latest == "" {
 		return
 	}
 
-	data, err := os.ReadFile(best)
+	data, err := os.ReadFile(latest)
 	if err != nil {
 		return
 	}
