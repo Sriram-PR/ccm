@@ -219,10 +219,17 @@ func profileRmCmd() *cobra.Command {
 }
 
 func setDefaultIfFirst(name string) {
-	cfg, _ := config.Load()
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s Could not load config: %v\n", yellow("warn"), err)
+		return
+	}
 	if cfg.DefaultProfile == "" {
 		cfg.DefaultProfile = name
-		_ = config.Save(cfg)
+		if err := config.Save(cfg); err != nil {
+			fmt.Fprintf(os.Stderr, "%s Could not save config: %v\n", yellow("warn"), err)
+			return
+		}
 		fmt.Printf("%s Set '%s' as default profile\n", blue("info"), bold(name))
 	}
 }
