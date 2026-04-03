@@ -71,8 +71,7 @@ func runStatus(cmd *cobra.Command, args []string) error {
 
 	// Sync status
 	sharedDir := config.SharedDir()
-	if _, err := profile.CountSharedProjects(sharedDir); err == nil {
-		count, _ := profile.CountSharedProjects(sharedDir)
+	if count, err := profile.CountSharedProjects(sharedDir); err == nil {
 		fmt.Printf("%s  %d shared project(s)\n", bold("Shared"), count)
 	} else {
 		fmt.Printf("%s  %s\n", bold("Shared"), dim("not initialized — run 'ccm link'"))
