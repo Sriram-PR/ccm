@@ -1,6 +1,10 @@
 package cmd
 
 import (
+	"os"
+	"slices"
+	"strings"
+
 	"github.com/Sriram-PR/ccm/internal/config"
 	"github.com/spf13/cobra"
 )
@@ -13,5 +17,24 @@ var rootCmd = &cobra.Command{
 
 func Execute() error {
 	rootCmd.CompletionOptions.HiddenDefaultCmd = true
+
+	// Shorthand: `ccm work -r` → `ccm use work -r`
+	// If the first arg isn't a known command or flag, treat it as a profile name.
+	if len(os.Args) > 1 {
+		first := os.Args[1]
+		if !strings.HasPrefix(first, "-") && !isKnownCommand(first) {
+			os.Args = append([]string{os.Args[0], "use"}, os.Args[1:]...)
+		}
+	}
+
 	return rootCmd.Execute()
+}
+
+func isKnownCommand(name string) bool {
+	for _, cmd := range rootCmd.Commands() {
+		if cmd.Name() == name || slices.Contains(cmd.Aliases, name) {
+			return true
+		}
+	}
+	return name == "help" || name == "completion"
 }
