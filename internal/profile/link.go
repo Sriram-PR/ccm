@@ -161,39 +161,62 @@ func Unlink(p Profile) error {
 	return nil
 }
 
+// withLinkLock acquires an advisory file lock to prevent concurrent link/unlink.
+func withLinkLock(fn func() error) error {
+	lockPath := filepath.Join(config.CCMHome(), "link.lock")
+	lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return fmt.Errorf("opening link lock: %w", err)
+	}
+	defer lf.Close()
+
+	if err := flockExclusive(lf.Fd()); err != nil {
+		return fmt.Errorf("acquiring link lock: %w", err)
+	}
+	defer flockUnlock(lf.Fd())
+
+	return fn()
+}
+
 // LinkAll links all existing profiles to the shared directory.
 func LinkAll() ([]string, error) {
-	profiles, err := List()
-	if err != nil {
-		return nil, err
-	}
 	var linked []string
-	for _, p := range profiles {
-		if err := Link(p); err != nil {
-			return linked, fmt.Errorf("linking '%s': %w", p.Name, err)
+	err := withLinkLock(func() error {
+		profiles, err := List()
+		if err != nil {
+			return err
 		}
-		linked = append(linked, p.Name)
-	}
-	return linked, nil
+		for _, p := range profiles {
+			if err := Link(p); err != nil {
+				return fmt.Errorf("linking '%s': %w", p.Name, err)
+			}
+			linked = append(linked, p.Name)
+		}
+		return nil
+	})
+	return linked, err
 }
 
 // UnlinkAll unlinks all profiles from the shared directory.
 func UnlinkAll() ([]string, error) {
-	profiles, err := List()
-	if err != nil {
-		return nil, err
-	}
 	var unlinked []string
-	for _, p := range profiles {
-		if !p.IsLinked() {
-			continue
+	err := withLinkLock(func() error {
+		profiles, err := List()
+		if err != nil {
+			return err
 		}
-		if err := Unlink(p); err != nil {
-			return unlinked, fmt.Errorf("unlinking '%s': %w", p.Name, err)
+		for _, p := range profiles {
+			if !p.IsLinked() {
+				continue
+			}
+			if err := Unlink(p); err != nil {
+				return fmt.Errorf("unlinking '%s': %w", p.Name, err)
+			}
+			unlinked = append(unlinked, p.Name)
 		}
-		unlinked = append(unlinked, p.Name)
-	}
-	return unlinked, nil
+		return nil
+	})
+	return unlinked, err
 }
 
 // CountSharedProjects returns the number of project directories in the shared store.
