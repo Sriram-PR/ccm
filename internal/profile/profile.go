@@ -162,6 +162,9 @@ func ValidateName(name string) error {
 	if name == "" {
 		return fmt.Errorf("profile name cannot be empty")
 	}
+	if len(name) > 64 {
+		return fmt.Errorf("profile name too long (max 64 characters)")
+	}
 	if name == "shared" || name == "." || name == ".." {
 		return fmt.Errorf("'%s' is a reserved name", name)
 	}
