@@ -18,9 +18,8 @@ type UsageConfig struct {
 }
 
 type SyncConfig struct {
-	Repo       string `toml:"repo"`
-	AutoSync   bool   `toml:"auto_sync"`
-	AutoCommit bool   `toml:"auto_commit"`
+	Repo     string `toml:"repo"`
+	AutoSync bool   `toml:"auto_sync"`
 }
 
 type Config struct {
@@ -37,8 +36,7 @@ func DefaultConfig() Config {
 			WindowTokenThreshold: 5_000_000,
 		},
 		Sync: SyncConfig{
-			AutoSync:   false,
-			AutoCommit: true,
+			AutoSync: false,
 		},
 	}
 }
