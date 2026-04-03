@@ -126,13 +126,19 @@ func (p Profile) IsAuthenticated() bool {
 	return err == nil
 }
 
-// IsLinked checks if the profile's projects directory is a symlink.
+// IsLinked checks if the profile's projects directory is a working symlink.
 func (p Profile) IsLinked() bool {
-	fi, err := os.Lstat(filepath.Join(p.Dir, "projects"))
+	path := filepath.Join(p.Dir, "projects")
+	fi, err := os.Lstat(path)
 	if err != nil {
 		return false
 	}
-	return fi.Mode()&os.ModeSymlink != 0
+	if fi.Mode()&os.ModeSymlink == 0 {
+		return false
+	}
+	// Verify the symlink target actually exists
+	_, err = os.Stat(path)
+	return err == nil
 }
 
 // LoadCredentials reads and parses the credentials file.
