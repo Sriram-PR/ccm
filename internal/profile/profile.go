@@ -54,6 +54,9 @@ func List() ([]Profile, error) {
 
 // Get returns a profile by name, or an error if it doesn't exist.
 func Get(name string) (Profile, error) {
+	if err := ValidateName(name); err != nil {
+		return Profile{}, err
+	}
 	dir := filepath.Join(config.ProfilesDir(), name)
 	info, err := os.Stat(dir)
 	if err != nil {

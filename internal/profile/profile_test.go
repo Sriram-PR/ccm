@@ -59,6 +59,19 @@ func TestCreateAndGet(t *testing.T) {
 	}
 }
 
+func TestGetRejectsPathTraversal(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CCM_HOME", dir)
+
+	traversals := []string{"../etc", "../../passwd", "../shared", "a/b", "..", "."}
+	for _, name := range traversals {
+		_, err := Get(name)
+		if err == nil {
+			t.Errorf("Get(%q) should be rejected", name)
+		}
+	}
+}
+
 func TestImportSkipsEphemeral(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CCM_HOME", dir)
