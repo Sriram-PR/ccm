@@ -14,15 +14,16 @@ import (
 
 func init() {
 	useCmd := &cobra.Command{
-		Use:   "use <profile> [-- claude-args...]",
+		Use:   "use <profile> [claude-args...]",
 		Short: "Launch Claude Code with a profile",
 		Long: `Launch Claude Code using the specified profile's credentials.
-All arguments after -- are passed directly to claude.
+All arguments after the profile name are passed directly to claude.
 
 Examples:
   ccm use work
-  ccm use personal -- -r
-  ccm use work -- -p "fix the bug"`,
+  ccm use work -r
+  ccm use work -p "fix the bug"
+  ccm use personal -- -r    (-- is also accepted)`,
 		Args:               cobra.ArbitraryArgs,
 		DisableFlagParsing: true,
 		RunE:               runUse,
@@ -65,7 +66,8 @@ func runUse(cmd *cobra.Command, args []string) error {
 				if args[1] == "--" {
 					claudeArgs = args[2:]
 				} else {
-					return fmt.Errorf("unexpected argument '%s' — use -- to separate claude args: ccm use %s -- %s", args[1], profileName, args[1])
+					// Pass remaining args directly to claude
+					claudeArgs = args[1:]
 				}
 			}
 		}
