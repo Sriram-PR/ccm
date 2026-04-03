@@ -63,7 +63,9 @@ func profileAddCmd() *cobra.Command {
 			c.Stdin = os.Stdin
 			c.Stdout = os.Stdout
 			c.Stderr = os.Stderr
-			_ = c.Run()
+			if err := c.Run(); err != nil {
+				fmt.Fprintf(os.Stderr, "\n%s Failed to launch claude: %v\n", yellow("warn"), err)
+			}
 
 			if p.IsAuthenticated() {
 				fmt.Printf("\n%s Profile '%s' authenticated\n", green("done"), bold(name))
