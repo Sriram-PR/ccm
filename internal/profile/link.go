@@ -49,6 +49,11 @@ func Link(p Profile) error {
 				if err := os.Symlink(sharedItem, tmpLink); err != nil {
 					return fmt.Errorf("creating temp symlink for %s: %w", item, err)
 				}
+				// Re-check that profileItem is still a real directory (not swapped to a symlink)
+				if fi2, err := os.Lstat(profileItem); err != nil || fi2.Mode()&os.ModeSymlink != 0 {
+					os.Remove(tmpLink)
+					return fmt.Errorf("aborting: %s changed unexpectedly during link", profileItem)
+				}
 				if err := os.RemoveAll(profileItem); err != nil {
 					os.Remove(tmpLink)
 					return fmt.Errorf("removing %s after merge: %w", profileItem, err)
