@@ -61,11 +61,11 @@ func runUse(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
 		} else {
 			profileName = args[0]
-			// Find -- separator
-			for i := 1; i < len(args); i++ {
-				if args[i] == "--" {
-					claudeArgs = args[i+1:]
-					break
+			if len(args) > 1 {
+				if args[1] == "--" {
+					claudeArgs = args[2:]
+				} else {
+					return fmt.Errorf("unexpected argument '%s' — use -- to separate claude args: ccm use %s -- %s", args[1], profileName, args[1])
 				}
 			}
 		}
