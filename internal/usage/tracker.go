@@ -62,6 +62,7 @@ func LoadCache() (*Cache, error) {
 	}
 	var c Cache
 	if err := json.Unmarshal(data, &c); err != nil {
+		fmt.Fprintf(os.Stderr, "warn: usage cache corrupted, resetting: %v\n", err)
 		return &Cache{Profiles: make(map[string]*ProfileUsage)}, nil
 	}
 	if c.Profiles == nil {
