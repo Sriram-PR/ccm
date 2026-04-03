@@ -35,8 +35,12 @@ func Link(p Profile) error {
 		if err == nil && fi.Mode()&os.ModeSymlink == 0 {
 			// Real file/dir exists — merge into shared
 			if fi.IsDir() {
-				if err := mergeDir(profileItem, sharedItem); err != nil {
+				skipped, err := mergeDir(profileItem, sharedItem)
+				if err != nil {
 					return fmt.Errorf("merging %s: %w", item, err)
+				}
+				if skipped > 0 {
+					fmt.Fprintf(os.Stderr, "warn: %d file(s) in %s already existed in shared and were skipped\n", skipped, item)
 				}
 				if err := os.RemoveAll(profileItem); err != nil {
 					return fmt.Errorf("removing %s after merge: %w", profileItem, err)
@@ -188,8 +192,10 @@ func CountSharedProjects(sharedDir string) (int, error) {
 }
 
 // mergeDir copies files from src into dst without overwriting existing files.
-func mergeDir(src, dst string) error {
-	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+// Returns the number of files that were skipped because they already existed.
+func mergeDir(src, dst string) (int, error) {
+	skipped := 0
+	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -202,11 +208,13 @@ func mergeDir(src, dst string) error {
 
 		// Don't overwrite existing files in shared
 		if _, err := os.Stat(target); err == nil {
+			skipped++
 			return nil
 		}
 
 		return copyFile(path, target)
 	})
+	return skipped, err
 }
 
 func copyFile(src, dst string) error {
