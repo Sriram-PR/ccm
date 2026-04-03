@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/Sriram-PR/ccm/internal/config"
 	"github.com/Sriram-PR/ccm/internal/profile"
@@ -43,7 +44,9 @@ func runPostSession(cmd *cobra.Command, args []string) error {
 	// Auto-sync if configured
 	cfg, _ := config.Load()
 	if cfg.Sync.AutoSync && gsync.IsInitialized() {
-		_ = gsync.Sync()
+		if err := gsync.Sync(); err != nil {
+			fmt.Fprintf(os.Stderr, "warn: auto-sync failed: %v\n", err)
+		}
 	}
 
 	return nil
