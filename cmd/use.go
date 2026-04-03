@@ -128,9 +128,9 @@ func runUse(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("claude not found in PATH")
 	}
 
-	// Build env with CLAUDE_CONFIG_DIR
+	// Build env with CLAUDE_CONFIG_DIR (replace if already set)
+	os.Setenv("CLAUDE_CONFIG_DIR", p.Dir)
 	env := os.Environ()
-	env = append(env, "CLAUDE_CONFIG_DIR="+p.Dir)
 
 	// exec replaces this process with claude
 	argv := append([]string{"claude"}, claudeArgs...)

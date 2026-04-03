@@ -58,8 +58,9 @@ func profileAddCmd() *cobra.Command {
 			fmt.Printf("%s Complete the login flow, then exit with /exit or Ctrl+C\n", dim("hint"))
 			fmt.Println()
 
+			os.Setenv("CLAUDE_CONFIG_DIR", p.Dir)
 			c := exec.Command("claude")
-			c.Env = append(os.Environ(), "CLAUDE_CONFIG_DIR="+p.Dir)
+			c.Env = os.Environ()
 			c.Stdin = os.Stdin
 			c.Stdout = os.Stdout
 			c.Stderr = os.Stderr
