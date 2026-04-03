@@ -29,7 +29,10 @@ ccm() {
     if [[ "$1" == "use" && $exit_code -eq 0 ]]; then
         # After claude exits, update usage tracking and optionally sync
         local profile="${2:-}"
-        if [[ -n "$profile" && "$profile" != "--" && "$profile" != -* ]]; then
+        if [[ -z "$profile" || "$profile" == "--" || "$profile" == -* ]]; then
+            profile="$(command ccm config get default_profile 2>/dev/null)"
+        fi
+        if [[ -n "$profile" ]]; then
             command ccm post-session "$profile" 2>/dev/null
         fi
     fi
