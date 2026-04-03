@@ -2,6 +2,7 @@ package claude
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -57,26 +58,51 @@ func ParseSessionFile(path string, byteOffset int64) ([]TokenUsage, int64, error
 		}
 	}
 
+	const maxLineSize = 10 * 1024 * 1024
+
 	var usages []TokenUsage
-	scanner := bufio.NewScanner(f)
-	// Session JSONL lines can be very large (tool results, etc.)
-	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
+	reader := bufio.NewReaderSize(f, 64*1024)
 
 	currentOffset := byteOffset
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		currentOffset += int64(len(line)) + 1 // +1 for newline
+	for {
+		line, readErr := reader.ReadBytes('\n')
+		currentOffset += int64(len(line))
+
+		if len(line) > maxLineSize {
+			// Skip oversized lines
+			if readErr != nil {
+				break
+			}
+			continue
+		}
+
+		trimmed := bytes.TrimRight(line, "\r\n")
+		if len(trimmed) == 0 {
+			if readErr != nil {
+				break
+			}
+			continue
+		}
 
 		var sl sessionLine
-		if err := json.Unmarshal(line, &sl); err != nil {
+		if err := json.Unmarshal(trimmed, &sl); err != nil {
+			if readErr != nil {
+				break
+			}
 			continue
 		}
 		if sl.Type != "assistant" || sl.Message == nil {
+			if readErr != nil {
+				break
+			}
 			continue
 		}
 
 		var msg assistantMessage
 		if err := json.Unmarshal(sl.Message, &msg); err != nil || msg.Usage == nil {
+			if readErr != nil {
+				break
+			}
 			continue
 		}
 
@@ -92,32 +118,10 @@ func ParseSessionFile(path string, byteOffset int64) ([]TokenUsage, int64, error
 			CacheCreationInputTokens: msg.Usage.CacheCreationInputTokens,
 			CacheReadInputTokens:     msg.Usage.CacheReadInputTokens,
 		})
-	}
 
-	if err := scanner.Err(); err != nil {
-		if err == bufio.ErrTooLong {
-			// Skip past the oversized line to avoid permanently stalling.
-			if _, seekErr := f.Seek(currentOffset, 0); seekErr == nil {
-				buf := make([]byte, 32*1024)
-				for {
-					n, readErr := f.Read(buf)
-					for i := 0; i < n; i++ {
-						currentOffset++
-						if buf[i] == '\n' {
-							return usages, currentOffset, nil
-						}
-					}
-					if readErr != nil {
-						break
-					}
-				}
-			}
-			// Could not find newline — advance to end of file
-			if fi, statErr := f.Stat(); statErr == nil {
-				return usages, fi.Size(), nil
-			}
+		if readErr != nil {
+			break
 		}
-		return usages, currentOffset, err
 	}
 
 	return usages, currentOffset, nil

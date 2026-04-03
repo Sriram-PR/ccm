@@ -68,6 +68,83 @@ func TestParseSessionFile(t *testing.T) {
 	}
 }
 
+func TestParseSessionFileCRLF(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "session.jsonl")
+
+	ts := time.Now().UTC().Format(time.RFC3339Nano)
+	line1, _ := json.Marshal(map[string]any{"type": "assistant", "timestamp": ts, "message": map[string]any{
+		"role": "assistant", "usage": map[string]any{"input_tokens": 100, "output_tokens": 50},
+	}})
+	line2, _ := json.Marshal(map[string]any{"type": "assistant", "timestamp": ts, "message": map[string]any{
+		"role": "assistant", "usage": map[string]any{"input_tokens": 200, "output_tokens": 75},
+	}})
+
+	// Write with \r\n line endings
+	f, _ := os.Create(path)
+	f.Write(line1)
+	f.WriteString("\r\n")
+	f.Write(line2)
+	f.WriteString("\r\n")
+	f.Close()
+
+	usages, offset, err := ParseSessionFile(path, 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(usages) != 2 {
+		t.Fatalf("expected 2 entries with CRLF, got %d", len(usages))
+	}
+
+	// Incremental re-parse should find nothing new
+	usages2, _, err := ParseSessionFile(path, offset)
+	if err != nil {
+		t.Fatalf("incremental parse error: %v", err)
+	}
+	if len(usages2) != 0 {
+		t.Errorf("expected 0 new entries on CRLF re-parse, got %d", len(usages2))
+	}
+}
+
+func TestParseSessionFileNoTrailingNewline(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "session.jsonl")
+
+	ts := time.Now().UTC().Format(time.RFC3339Nano)
+	line1, _ := json.Marshal(map[string]any{"type": "assistant", "timestamp": ts, "message": map[string]any{
+		"role": "assistant", "usage": map[string]any{"input_tokens": 100, "output_tokens": 50},
+	}})
+
+	// Write without trailing newline
+	os.WriteFile(path, line1, 0644)
+
+	usages, offset, err := ParseSessionFile(path, 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(usages) != 1 {
+		t.Fatalf("expected 1 entry without trailing newline, got %d", len(usages))
+	}
+
+	// Append a new line and re-parse from offset
+	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0644)
+	f.WriteString("\n") // terminate the first line
+	line2, _ := json.Marshal(map[string]any{"type": "assistant", "timestamp": ts, "message": map[string]any{
+		"role": "assistant", "usage": map[string]any{"input_tokens": 200, "output_tokens": 75},
+	}})
+	f.Write(line2)
+	f.WriteString("\n")
+	f.Close()
+
+	usages2, _, err := ParseSessionFile(path, offset)
+	if err != nil {
+		t.Fatalf("incremental parse error: %v", err)
+	}
+	if len(usages2) != 1 {
+		t.Errorf("expected 1 new entry after append, got %d", len(usages2))
+	}
+}
+
 func TestFindSessionFiles(t *testing.T) {
 	dir := t.TempDir()
 	projects := filepath.Join(dir, "projects")
