@@ -127,18 +127,34 @@ func restoreBackupIfNeeded(profileDir string) {
 		return
 	}
 
-	// Find the latest .claude.json backup by timestamp in filename.
-	// Filenames are .claude.json.backup.<timestamp> and ReadDir returns
-	// them sorted lexically, so the last match is the most recent.
-	var latest string
+	// Find the latest .claude.json backup that has full config data.
+	// Claude Code sometimes writes tiny stub backups (<1KB) with only
+	// metadata. We want the latest backup with actual settings/projects.
+	// ReadDir returns entries sorted lexically; timestamps in filenames
+	// mean later entries = more recent.
+	var best string
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasPrefix(e.Name(), ".claude.json.backup.") {
-			latest = filepath.Join(backupDir, e.Name())
+		if e.IsDir() || !strings.HasPrefix(e.Name(), ".claude.json.backup.") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || info.Size() < 1024 {
+			continue // skip stubs
+		}
+		best = filepath.Join(backupDir, e.Name())
+	}
+	// Fall back to any backup if no large one found
+	if best == "" {
+		for _, e := range entries {
+			if !e.IsDir() && strings.HasPrefix(e.Name(), ".claude.json.backup.") {
+				best = filepath.Join(backupDir, e.Name())
+			}
 		}
 	}
-	if latest == "" {
+	if best == "" {
 		return
 	}
+	latest := best
 
 	data, err := os.ReadFile(latest)
 	if err != nil {
