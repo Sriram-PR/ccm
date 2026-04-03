@@ -105,7 +105,6 @@ rotation_order = ["work", "personal"]
 [sync]
 repo = ""
 auto_sync = false
-auto_commit = true
 ```
 
 ### Git Sync
