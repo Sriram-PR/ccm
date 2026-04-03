@@ -86,14 +86,18 @@ func runUse(cmd *cobra.Command, args []string) error {
 		var didSwitch bool
 		var summary usage.WindowSummary
 
-		_ = usage.WithLockedCache(func(cache *usage.Cache) error {
-			_ = usage.UpdateProfile(cache, profileName, p.Dir)
+		if err := usage.WithLockedCache(func(cache *usage.Cache) error {
+			if err := usage.UpdateProfile(cache, profileName, p.Dir); err != nil {
+				fmt.Fprintf(os.Stderr, "%s Failed to update usage data: %v\n", yellow("warn"), err)
+			}
 			switched, didSwitch = usage.CheckThreshold(cache, profileName, cfg.Usage)
 			if didSwitch {
 				summary = usage.GetWindowSummary(cache, profileName, cfg.Usage.WindowHours)
 			}
 			return nil
-		})
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "%s Auto-switch unavailable: %v\n", yellow("warn"), err)
+		}
 
 		if didSwitch {
 			fmt.Printf("%s Profile '%s' exceeded threshold (%s tokens in %dh window)\n",
