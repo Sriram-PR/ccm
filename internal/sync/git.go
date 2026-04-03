@@ -34,7 +34,10 @@ func Init(repo string) error {
 			return fmt.Errorf("shared directory already has a git repo")
 		}
 		// Clone into a temp dir then move contents
-		tmpDir := sharedDir + ".tmp"
+		tmpDir, err := os.MkdirTemp(filepath.Dir(sharedDir), ".shared-clone-*")
+		if err != nil {
+			return fmt.Errorf("creating temp dir: %w", err)
+		}
 		defer os.RemoveAll(tmpDir)
 
 		if err := run("git", "clone", repo, tmpDir); err != nil {
