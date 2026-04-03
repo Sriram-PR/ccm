@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 
 	"github.com/Sriram-PR/ccm/internal/config"
 	"github.com/Sriram-PR/ccm/internal/profile"
@@ -201,6 +202,13 @@ func profileRmCmd() *cobra.Command {
 				return err
 			}
 			fmt.Printf("%s Profile '%s' removed\n", green("done"), bold(name))
+
+			// Scrub deleted profile from rotation_order
+			cfg.Usage.RotationOrder = slices.DeleteFunc(cfg.Usage.RotationOrder, func(s string) bool {
+				return s == name
+			})
+			_ = config.Save(cfg)
+
 			return nil
 		},
 	}

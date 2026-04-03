@@ -101,10 +101,12 @@ func runUse(cmd *cobra.Command, args []string) error {
 				formatTokens(summary.TotalTokens), cfg.Usage.WindowHours)
 			fmt.Printf("%s Switching to '%s'\n", yellow(">>>"), bold(switched))
 
-			profileName = switched
-			p, err = profile.Get(profileName)
-			if err != nil {
-				return err
+			sp, serr := profile.Get(switched)
+			if serr != nil {
+				fmt.Printf("%s Switch target '%s' not found, continuing with '%s'\n", yellow("warn"), bold(switched), bold(profileName))
+			} else {
+				profileName = switched
+				p = sp
 			}
 		}
 	}
