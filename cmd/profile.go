@@ -87,7 +87,8 @@ func profileImportCmd() *cobra.Command {
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
-			source := filepath.Join(os.Getenv("HOME"), ".claude")
+			home, _ := os.UserHomeDir()
+			source := filepath.Join(home, ".claude")
 			if len(args) > 1 {
 				source = args[1]
 			}
