@@ -108,7 +108,42 @@ func Import(name, sourceDir string) (Profile, error) {
 	if err := copyDir(sourceDir, dir); err != nil {
 		return Profile{}, fmt.Errorf("copying %s to %s: %w", sourceDir, dir, err)
 	}
+
+	// If .claude.json is missing but a backup exists, restore the latest one
+	restoreBackupIfNeeded(dir)
+
 	return Profile{Name: name, Dir: dir}, nil
+}
+
+func restoreBackupIfNeeded(profileDir string) {
+	target := filepath.Join(profileDir, ".claude.json")
+	if _, err := os.Stat(target); err == nil {
+		return // already exists
+	}
+
+	backupDir := filepath.Join(profileDir, "backups")
+	entries, err := os.ReadDir(backupDir)
+	if err != nil || len(entries) == 0 {
+		return
+	}
+
+	// Find the latest .claude.json backup (entries are sorted by name,
+	// and backup filenames contain timestamps, so last = latest)
+	var latest string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), ".claude.json.backup.") {
+			latest = filepath.Join(backupDir, e.Name())
+		}
+	}
+	if latest == "" {
+		return
+	}
+
+	data, err := os.ReadFile(latest)
+	if err != nil {
+		return
+	}
+	os.WriteFile(target, data, 0600)
 }
 
 // Remove deletes a profile directory.
