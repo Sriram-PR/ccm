@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 	"time"
 
 	"github.com/Sriram-PR/ccm/internal/claude"
@@ -110,10 +109,10 @@ func WithLockedCache(fn func(*Cache) error) error {
 	}
 	defer lf.Close()
 
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
+	if err := flockExclusive(lf.Fd()); err != nil {
 		return fmt.Errorf("acquiring lock: %w", err)
 	}
-	defer syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
+	defer flockUnlock(lf.Fd())
 
 	cache, err := LoadCache()
 	if err != nil {
