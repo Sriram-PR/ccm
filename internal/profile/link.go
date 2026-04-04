@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/Sriram-PR/ccm/internal/config"
+	"github.com/Sriram-PR/ccm/internal/flock"
 )
 
 // SharedItems lists what gets symlinked from a profile to the shared directory.
@@ -176,10 +177,10 @@ func withLinkLock(fn func() error) error {
 	}
 	defer lf.Close()
 
-	if err := flockExclusive(lf.Fd()); err != nil {
+	if err := flock.Exclusive(lf.Fd()); err != nil {
 		return fmt.Errorf("acquiring link lock: %w", err)
 	}
-	defer flockUnlock(lf.Fd())
+	defer flock.Unlock(lf.Fd())
 
 	return fn()
 }

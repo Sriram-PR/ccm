@@ -9,6 +9,7 @@ import (
 
 	"github.com/Sriram-PR/ccm/internal/claude"
 	"github.com/Sriram-PR/ccm/internal/config"
+	"github.com/Sriram-PR/ccm/internal/flock"
 )
 
 // Cache stores incremental usage data persisted to disk.
@@ -109,10 +110,10 @@ func WithLockedCache(fn func(*Cache) error) error {
 	}
 	defer lf.Close()
 
-	if err := flockExclusive(lf.Fd()); err != nil {
+	if err := flock.Exclusive(lf.Fd()); err != nil {
 		return fmt.Errorf("acquiring lock: %w", err)
 	}
-	defer flockUnlock(lf.Fd())
+	defer flock.Unlock(lf.Fd())
 
 	cache, err := LoadCache()
 	if err != nil {
