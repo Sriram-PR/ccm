@@ -171,6 +171,9 @@ func restoreBackupIfNeeded(profileDir string) {
 
 // Rename moves a profile directory from oldName to newName.
 func Rename(oldName, newName string) error {
+	if err := ValidateName(oldName); err != nil {
+		return err
+	}
 	if err := ValidateName(newName); err != nil {
 		return err
 	}
