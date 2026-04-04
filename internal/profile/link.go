@@ -140,6 +140,7 @@ func Unlink(p Profile) error {
 		}
 
 		tmpItem := profileItem + ".unlink-tmp"
+		os.RemoveAll(tmpItem) // clean up any stale temp from a previous crash
 		if sharedFi.IsDir() {
 			if err := copyDir(sharedItem, tmpItem); err != nil {
 				os.RemoveAll(tmpItem)
