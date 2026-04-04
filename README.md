@@ -148,6 +148,10 @@ ccm sync
     └── settings.json
 ```
 
+## Platform Support
+
+Linux and macOS only. ccm uses `syscall.Exec` for process replacement and `flock(2)` for advisory file locking, neither of which are available on Windows.
+
 ## License
 
 MIT
