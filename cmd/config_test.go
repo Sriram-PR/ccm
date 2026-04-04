@@ -126,3 +126,39 @@ func TestConfigGetUnknownKey(t *testing.T) {
 		t.Error("expected error for unknown key, got nil")
 	}
 }
+
+func TestConfigReset(t *testing.T) {
+	setupConfigTest(t)
+
+	// Set non-default values
+	execCmd(t, "config", "set", "default_profile", "testprofile")
+	execCmd(t, "config", "set", "usage.auto_switch", "true")
+	execCmd(t, "config", "set", "usage.window_hours", "10")
+
+	// Pipe "y" to stdin for confirmation
+	r, w, _ := os.Pipe()
+	w.WriteString("y\n")
+	w.Close()
+	oldStdin := os.Stdin
+	os.Stdin = r
+	defer func() { os.Stdin = oldStdin }()
+
+	if err := execCmd(t, "config", "reset"); err != nil {
+		t.Fatalf("config reset: %v", err)
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defaults := config.DefaultConfig()
+	if cfg.DefaultProfile != defaults.DefaultProfile {
+		t.Errorf("DefaultProfile = %q, want %q", cfg.DefaultProfile, defaults.DefaultProfile)
+	}
+	if cfg.Usage.AutoSwitch != defaults.Usage.AutoSwitch {
+		t.Errorf("AutoSwitch = %v, want %v", cfg.Usage.AutoSwitch, defaults.Usage.AutoSwitch)
+	}
+	if cfg.Usage.WindowHours != defaults.Usage.WindowHours {
+		t.Errorf("WindowHours = %d, want %d", cfg.Usage.WindowHours, defaults.Usage.WindowHours)
+	}
+}

@@ -20,6 +20,7 @@ func init() {
 	configCmd.AddCommand(configShowCmd())
 	configCmd.AddCommand(configSetCmd())
 	configCmd.AddCommand(configGetCmd())
+	configCmd.AddCommand(configResetCmd())
 
 	rootCmd.AddCommand(configCmd)
 }
@@ -150,6 +151,30 @@ func configGetCmd() *cobra.Command {
 			}
 
 			fmt.Println(val)
+			return nil
+		},
+	}
+}
+
+func configResetCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "reset",
+		Short: "Reset configuration to defaults",
+		Long:  "Resets config.toml to default values. This clears default_profile, rotation_order, and all other settings.",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			fmt.Printf("%s This will reset all configuration to defaults.\n", yellow("warn"))
+			fmt.Printf("  Config file: %s\n", dim(config.ConfigPath()))
+			fmt.Print("Continue? [y/N] ")
+			var ans string
+			fmt.Scanln(&ans)
+			if ans != "y" && ans != "Y" {
+				fmt.Println("Aborted.")
+				return nil
+			}
+			if err := config.Save(config.DefaultConfig()); err != nil {
+				return fmt.Errorf("saving default config: %w", err)
+			}
+			fmt.Printf("%s Configuration reset to defaults\n", green("done"))
 			return nil
 		},
 	}
