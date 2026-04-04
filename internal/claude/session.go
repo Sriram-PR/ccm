@@ -61,11 +61,24 @@ func ParseSessionFile(path string, byteOffset int64) ([]TokenUsage, int64, error
 	const maxLineSize = 10 * 1024 * 1024
 
 	var usages []TokenUsage
-	reader := bufio.NewReaderSize(f, 64*1024)
+	reader := bufio.NewReaderSize(f, maxLineSize)
 
 	currentOffset := byteOffset
 	for {
-		line, readErr := reader.ReadBytes('\n')
+		line, readErr := reader.ReadSlice('\n')
+		if readErr == bufio.ErrBufferFull {
+			// Line exceeds maxLineSize — skip without unbounded allocation.
+			// Drain remaining bytes of this line until we find the next newline.
+			currentOffset += int64(len(line))
+			for readErr == bufio.ErrBufferFull {
+				line, readErr = reader.ReadSlice('\n')
+				currentOffset += int64(len(line))
+			}
+			if readErr != nil {
+				break
+			}
+			continue
+		}
 
 		// For partial trailing lines at EOF (no terminating \n), defer
 		// the offset advance until we confirm the line parses as valid
@@ -74,14 +87,6 @@ func ParseSessionFile(path string, byteOffset int64) ([]TokenUsage, int64, error
 		partialEOF := readErr != nil && len(line) > 0
 		if !partialEOF {
 			currentOffset += int64(len(line))
-		}
-
-		if len(line) > maxLineSize {
-			// Skip oversized lines
-			if readErr != nil {
-				break
-			}
-			continue
 		}
 
 		trimmed := bytes.TrimRight(line, "\r\n")
