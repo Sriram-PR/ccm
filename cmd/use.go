@@ -27,6 +27,7 @@ Examples:
 		Args:               cobra.ArbitraryArgs,
 		DisableFlagParsing: true,
 		RunE:               runUse,
+		ValidArgsFunction:  completeProfileNames,
 	}
 	rootCmd.AddCommand(useCmd)
 }

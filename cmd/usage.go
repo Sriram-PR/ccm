@@ -15,8 +15,9 @@ func init() {
 		Short: "Show token usage per profile",
 		Long: `Display token usage within the configured sliding window.
 If no profile is specified, shows usage for all profiles.`,
-		Args: cobra.MaximumNArgs(1),
-		RunE: runUsage,
+		Args:              cobra.MaximumNArgs(1),
+		ValidArgsFunction: completeProfileNames,
+		RunE:              runUsage,
 	}
 	rootCmd.AddCommand(usageCmd)
 }

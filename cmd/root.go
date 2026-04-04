@@ -36,5 +36,6 @@ func isKnownCommand(name string) bool {
 			return true
 		}
 	}
-	return name == "help" || name == "completion"
+	return name == "help" || name == "completion" ||
+		name == "__complete" || name == "__completeNoDesc"
 }

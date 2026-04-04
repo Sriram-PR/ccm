@@ -175,10 +175,11 @@ func profileLsCmd() *cobra.Command {
 
 func profileRmCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:     "rm <name>",
-		Aliases: []string{"remove"},
-		Short:   "Remove a profile",
-		Args:    cobra.ExactArgs(1),
+		Use:               "rm <name>",
+		Aliases:           []string{"remove"},
+		Short:             "Remove a profile",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeProfileNames,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 
@@ -221,9 +222,10 @@ func profileRmCmd() *cobra.Command {
 
 func profileRenameCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "rename <old-name> <new-name>",
-		Short: "Rename a profile",
-		Args:  cobra.ExactArgs(2),
+		Use:               "rename <old-name> <new-name>",
+		Short:             "Rename a profile",
+		Args:              cobra.ExactArgs(2),
+		ValidArgsFunction: completeProfileNames,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			oldName, newName := args[0], args[1]
 
