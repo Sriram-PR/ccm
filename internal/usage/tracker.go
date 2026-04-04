@@ -34,10 +34,6 @@ type UsageEntry struct {
 	CacheRead    int64     `json:"cache_read"`
 }
 
-func (e UsageEntry) Total() int64 {
-	return e.InputTokens + e.OutputTokens + e.CacheCreate + e.CacheRead
-}
-
 // WindowSummary summarizes token usage within a time window.
 type WindowSummary struct {
 	ProfileName  string

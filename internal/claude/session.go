@@ -19,11 +19,6 @@ type TokenUsage struct {
 	CacheReadInputTokens     int64
 }
 
-// Total returns the sum of all token fields.
-func (u TokenUsage) Total() int64 {
-	return u.InputTokens + u.OutputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens
-}
-
 // sessionLine is a minimal struct for parsing session JSONL lines.
 type sessionLine struct {
 	Type      string          `json:"type"`

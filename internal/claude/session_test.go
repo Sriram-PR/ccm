@@ -51,8 +51,9 @@ func TestParseSessionFile(t *testing.T) {
 	if usages[0].InputTokens != 100 || usages[0].OutputTokens != 50 {
 		t.Errorf("first entry: got input=%d output=%d", usages[0].InputTokens, usages[0].OutputTokens)
 	}
-	if usages[0].Total() != 650 {
-		t.Errorf("first entry total: expected 650, got %d", usages[0].Total())
+	total := usages[0].InputTokens + usages[0].OutputTokens + usages[0].CacheCreationInputTokens + usages[0].CacheReadInputTokens
+	if total != 650 {
+		t.Errorf("first entry total: expected 650, got %d", total)
 	}
 	if usages[1].InputTokens != 10 {
 		t.Errorf("second entry: got input=%d", usages[1].InputTokens)
