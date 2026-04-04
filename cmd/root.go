@@ -20,6 +20,9 @@ func Execute() error {
 
 	// Shorthand: `ccm work -r` → `ccm use work -r`
 	// If the first arg isn't a known command or flag, treat it as a profile name.
+	// NOTE: This mutates os.Args before Cobra parses them. isKnownCommand must
+	// account for all registered commands, aliases, and Cobra internal commands
+	// to avoid misrouting profile names as subcommands.
 	if len(os.Args) > 1 {
 		first := os.Args[1]
 		if !strings.HasPrefix(first, "-") && !isKnownCommand(first) {
@@ -36,6 +39,7 @@ func isKnownCommand(name string) bool {
 			return true
 		}
 	}
-	return name == "help" || name == "completion" ||
-		name == "__complete" || name == "__completeNoDesc"
+	// Cobra built-in commands and internal completion handlers.
+	// The __ prefix covers current and potential future Cobra internals.
+	return name == "help" || name == "completion" || strings.HasPrefix(name, "__")
 }
