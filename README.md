@@ -6,66 +6,65 @@ Manage multiple Claude Code accounts from a single terminal. Share conversations
 
 ```bash
 go install github.com/Sriram-PR/ccm@latest
-# or
-make install
+```
+
+Then enable tab completion and usage tracking (add to `~/.bashrc` or `~/.zshrc`):
+
+```bash
+eval "$(ccm shell-init)"
+eval "$(ccm completion bash)"   # or zsh/fish
 ```
 
 ## Quick Start
 
 ```bash
-# Import your existing Claude config as a profile
+# 1. Import your existing Claude config
 ccm profile import main
 
-# Add a second account
-ccm profile add work
+# 2. Use it (shorthand — no "use" keyword needed)
+ccm main
+ccm main -r              # resume last session
+ccm main -p "fix the bug"
 
-# Share conversations, plugins, and settings between them
+# 3. Add a second account and share history between them
+ccm profile add work
 ccm link
 
-# Launch Claude with a specific account
-ccm use main
-ccm use work -r              # resume last session as "work"
-ccm use main -p "fix the bug"  # start with a prompt
+# Now both accounts share the same sessions, plans, and plugins
+ccm work -r    # resumes the session you started with "main"
 ```
-
-After `ccm link`, all profiles share the same session history — `ccm use work -r` resumes a session started with `ccm use main`.
 
 ## Commands
 
 ```
-Profile Management
-  ccm profile add <name>           Create a profile and authenticate
-  ccm profile import <name> [dir]  Import existing ~/.claude (or custom dir)
-  ccm profile ls                   List profiles
-  ccm profile rm <name>            Remove a profile
+Daily Use
+  ccm <profile> [args]               Shorthand for ccm use (most common)
+  ccm use <profile> [claude-args]    Launch Claude Code with a profile
 
-Session
-  ccm use <name> [claude-args]     Launch Claude Code with a profile
-                                   Args are passed directly to claude:
-                                     ccm use work -r
-                                     ccm use work -p "prompt"
-                                     ccm use work -- -r  (-- also accepted)
+Profile Management
+  ccm profile add <name>             Create a profile and authenticate
+  ccm profile import <name> [dir]    Import existing ~/.claude as a profile
+  ccm profile ls                     List profiles with status
+  ccm profile rm <name>              Remove a profile
+  ccm profile rename <old> <new>     Rename a profile (keeps credentials)
 
 Sharing
-  ccm link                         Share sessions, plans, plugins, settings
-  ccm unlink                       Stop sharing (copies data back)
+  ccm link                           Share sessions, plans, plugins, settings
+  ccm unlink                         Stop sharing (copies data back)
 
-Usage Tracking
-  ccm usage [profile]              Token usage in sliding window
+Info
+  ccm status                         Overview of profiles, sharing, config
+  ccm usage [profile]                Token usage in sliding window
 
 Configuration
-  ccm config show                  Print current configuration
-  ccm config set <key> <value>     Set a config value
-  ccm config get <key>             Get a config value
+  ccm config show                    Print current config
+  ccm config set <key> <value>       Set a config value
+  ccm config get <key>               Get a config value
 
 Git Sync (plans & memory only)
-  ccm sync init [--repo <url>]     Initialize git sync
-  ccm sync                         Commit, pull, push
-  ccm sync push / pull             One-way sync
-
-Other
-  ccm status                       Overview of profiles, sharing, usage
-  ccm shell-init                   Shell integration for post-session hooks
+  ccm sync init [--repo <url>]       Initialize git sync
+  ccm sync                           Commit, pull, push
+  ccm sync push / pull               One-way sync
 ```
 
 ## How It Works
@@ -85,30 +84,20 @@ Creates symlinks so all profiles point to a single shared store:
 | `settings.json` (permissions, plugin config) | `sessions/` |
 | `plugins/` (skills, LSPs, MCP tools) | `file-history/` |
 
-After linking, switching profiles only changes credentials — all conversations, plans, plugins, and settings are shared. `ccm use work -r` resumes the same session regardless of which profile started it.
-
-### Usage Tracking
-
-`ccm usage` shows token usage per profile in a sliding window. Usage is tracked automatically when you launch claude through `ccm use` with the shell wrapper installed (see [Shell Integration](#shell-integration)).
-
-**Note:** Usage only works when:
-1. You launch claude via `ccm use <profile>` (not bare `claude`)
-2. Profiles are linked (`ccm link`) or have been used at least once
-3. The shell wrapper is active (`eval "$(ccm shell-init)"`)
+After linking, switching profiles only changes credentials. `ccm work -r` resumes the same session regardless of which profile started it.
 
 ### Auto-Switch
 
-When a profile's token usage exceeds a threshold within a sliding window, `ccm use` automatically switches to the next available profile.
+When a profile's token usage exceeds a threshold, `ccm use` automatically switches to the next profile in rotation.
 
 ```bash
-ccm use work
+ccm work
 # >>> Profile 'work' exceeded threshold (5.2M tokens in 5h window)
 # >>> Switching to 'personal'
 ```
 
-Configure via `ccm config set` or edit `~/.ccm/config.toml` directly:
-
 ```toml
+# ~/.ccm/config.toml
 default_profile = "work"
 
 [usage]
@@ -124,22 +113,12 @@ auto_sync = false
 
 ### Git Sync
 
-Session files are too large for git (1 GB+). `ccm sync` only tracks plans and project memory (small markdown files). Sessions are shared locally via symlinks.
+Only plans and project memory (small markdown files) are synced. Session JSONL files are too large for git and are shared locally via symlinks.
 
 ```bash
 ccm sync init --repo git@github.com:you/claude-shared.git
-ccm sync   # commit + pull + push
+ccm sync
 ```
-
-## Shell Integration
-
-Add to `~/.bashrc` or `~/.zshrc` for automatic post-session usage tracking:
-
-```bash
-eval "$(ccm shell-init)"
-```
-
-This wraps `ccm use` so that after each Claude session exits, usage data is updated and (optionally) synced. **Required for `ccm usage` to show accurate token counts.**
 
 ## Directory Layout
 
