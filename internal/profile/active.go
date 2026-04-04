@@ -32,7 +32,7 @@ func IsActive(p Profile) bool {
 }
 
 // CleanStaleLock removes a session lock file if the PID is no longer alive.
-// Returns true if a stale lock was cleaned.
+// Returns true if the stale lock was successfully removed.
 func CleanStaleLock(p Profile) bool {
 	lockPath := SessionLockPath(p)
 	data, err := os.ReadFile(lockPath)
@@ -41,12 +41,10 @@ func CleanStaleLock(p Profile) bool {
 	}
 	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
 	if err != nil || pid <= 0 {
-		os.Remove(lockPath)
-		return true
+		return os.Remove(lockPath) == nil
 	}
 	if syscall.Kill(pid, 0) != nil {
-		os.Remove(lockPath)
-		return true
+		return os.Remove(lockPath) == nil
 	}
 	return false
 }
