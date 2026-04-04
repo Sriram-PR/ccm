@@ -45,7 +45,10 @@ func runPostSession(cmd *cobra.Command, args []string) error {
 	os.WriteFile(config.LastProfilePath(), []byte(profileName), 0600)
 
 	// Auto-sync if configured
-	cfg, _ := config.Load()
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warn: could not load config: %v\n", err)
+	}
 	if cfg.Sync.AutoSync && gsync.IsInitialized() {
 		if err := gsync.Sync(); err != nil {
 			fmt.Fprintf(os.Stderr, "warn: auto-sync failed: %v\n", err)

@@ -143,7 +143,10 @@ func profileLsCmd() *cobra.Command {
 				return nil
 			}
 
-			cfg, _ := config.Load()
+			cfg, err := config.Load()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "%s Could not load config: %v\n", yellow("warn"), err)
+			}
 
 			fmt.Println(bold("Profiles"))
 			fmt.Println()

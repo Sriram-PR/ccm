@@ -47,8 +47,14 @@ type Issue struct {
 func RunAll() []Issue {
 	var issues []Issue
 
-	profiles, _ := profile.List()
-	cfg, _ := config.Load()
+	profiles, err := profile.List()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warn: could not list profiles: %v\n", err)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "warn: could not load config: %v\n", err)
+	}
 
 	issues = append(issues, checkOrphanedConfigRefs(cfg, profiles)...)
 	issues = append(issues, checkBrokenSymlinks(profiles)...)
