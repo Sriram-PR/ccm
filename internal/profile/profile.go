@@ -276,13 +276,19 @@ func copyDir(src, dst string) error {
 			if err != nil {
 				return err
 			}
-			return os.WriteFile(targetPath, data, realInfo.Mode())
+			if err := os.WriteFile(targetPath, data, realInfo.Mode()); err != nil {
+				return err
+			}
+			return os.Chtimes(targetPath, realInfo.ModTime(), realInfo.ModTime())
 		}
 
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(targetPath, data, info.Mode())
+		if err := os.WriteFile(targetPath, data, info.Mode()); err != nil {
+			return err
+		}
+		return os.Chtimes(targetPath, info.ModTime(), info.ModTime())
 	})
 }
