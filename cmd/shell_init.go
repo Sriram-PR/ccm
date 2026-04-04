@@ -26,9 +26,21 @@ func runShellInit(cmd *cobra.Command, args []string) error {
 ccm() {
     command ccm "$@"
     local exit_code=$?
-    if [[ "$1" == "use" && $exit_code -eq 0 ]]; then
-        # After claude exits, update usage tracking and optionally sync
-        local profile="${2:-}"
+    # Detect 'ccm use <profile>' or shorthand 'ccm <profile>'
+    local cmd="${1:-}"
+    local is_use=false
+    if [[ "$cmd" == "use" ]]; then
+        is_use=true
+    elif [[ -n "$cmd" && "$cmd" != -* && ! " profile p config status st s usage link unlink sync shell-init post-session help completion " =~ " $cmd " ]]; then
+        is_use=true
+    fi
+    if [[ "$is_use" == true && $exit_code -eq 0 ]]; then
+        local profile
+        if [[ "$cmd" == "use" ]]; then
+            profile="${2:-}"
+        else
+            profile="$cmd"
+        fi
         if [[ -z "$profile" || "$profile" == "--" || "$profile" == -* ]]; then
             profile="$(command ccm config get default_profile 2>/dev/null)"
         fi
