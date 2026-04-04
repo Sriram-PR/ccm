@@ -199,6 +199,10 @@ func profileRmCmd() *cobra.Command {
 				return err
 			}
 
+			if profile.IsActive(p) {
+				return fmt.Errorf("cannot remove profile '%s' — it has an active session", name)
+			}
+
 			if !p.IsLinked() {
 				fmt.Printf("%s Profile '%s' has local project data that will be deleted.\n", yellow("warn"), bold(name))
 				fmt.Print("Continue? [y/N] ")

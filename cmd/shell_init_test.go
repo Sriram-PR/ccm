@@ -34,6 +34,8 @@ func TestShellInitOutput(t *testing.T) {
 		"post-session",
 		"is_use=true",
 		"profile p config status st s usage link unlink sync",
+		".ccm-session.lock",
+		`echo "$$"`,
 	}
 	for _, want := range checks {
 		if !strings.Contains(out, want) {

@@ -62,6 +62,14 @@ func runUnlink(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// Check for active sessions before unlinking
+	profiles, _ := profile.List()
+	for _, p := range profiles {
+		if p.IsLinked() && profile.IsActive(p) {
+			return fmt.Errorf("cannot unlink — profile '%s' has an active session", p.Name)
+		}
+	}
+
 	unlinked, err := profile.UnlinkAll()
 	if err != nil {
 		return err
