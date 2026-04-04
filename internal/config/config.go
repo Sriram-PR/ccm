@@ -46,7 +46,11 @@ func CCMHome() string {
 	if v := os.Getenv("CCM_HOME"); v != "" {
 		return v
 	}
-	home, _ := os.UserHomeDir()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fatal: cannot determine home directory: %v\nSet $HOME or $CCM_HOME to fix this.\n", err)
+		os.Exit(1)
+	}
 	return filepath.Join(home, ".ccm")
 }
 
