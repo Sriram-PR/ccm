@@ -36,12 +36,15 @@ func Link(p Profile) error {
 		if err == nil && fi.Mode()&os.ModeSymlink == 0 {
 			// Real file/dir exists — merge into shared
 			if fi.IsDir() {
-				skipped, err := mergeDir(profileItem, sharedItem)
+				mr, err := mergeDir(profileItem, sharedItem)
 				if err != nil {
 					return fmt.Errorf("merging %s: %w", item, err)
 				}
-				if skipped > 0 {
-					fmt.Fprintf(os.Stderr, "warn: %d file(s) in %s already existed in shared and were skipped\n", skipped, item)
+				if mr.Skipped > 0 {
+					fmt.Fprintf(os.Stderr, "warn: %d file(s) in %s already existed in shared and were skipped\n", mr.Skipped, item)
+					for _, f := range mr.NewerSkipped {
+						fmt.Fprintf(os.Stderr, "  newer in profile, kept shared version: %s\n", f)
+					}
 				}
 				// Create temp symlink before removing dir, so a crash always
 				// leaves either the original dir or the temp symlink in place.
@@ -241,10 +244,16 @@ func CountSharedProjects(sharedDir string) (int, error) {
 	return count, nil
 }
 
+// mergeResult holds details about a merge operation.
+type mergeResult struct {
+	Skipped      int
+	NewerSkipped []string // relative paths where profile version was newer than shared
+}
+
 // mergeDir copies files from src into dst without overwriting existing files.
-// Returns the number of files that were skipped because they already existed.
-func mergeDir(src, dst string) (int, error) {
-	skipped := 0
+// Returns details about the merge including which files were skipped.
+func mergeDir(src, dst string) (mergeResult, error) {
+	var result mergeResult
 	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -257,14 +266,20 @@ func mergeDir(src, dst string) (int, error) {
 		}
 
 		// Don't overwrite existing files in shared
-		if _, err := os.Stat(target); err == nil {
-			skipped++
+		targetInfo, statErr := os.Stat(target)
+		if statErr == nil {
+			result.Skipped++
+			// Check if the profile version is newer
+			srcInfo, err := d.Info()
+			if err == nil && srcInfo.ModTime().After(targetInfo.ModTime()) {
+				result.NewerSkipped = append(result.NewerSkipped, rel)
+			}
 			return nil
 		}
 
 		return copyFile(path, target)
 	})
-	return skipped, err
+	return result, err
 }
 
 func copyFile(src, dst string) error {
