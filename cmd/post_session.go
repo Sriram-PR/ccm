@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/Sriram-PR/ccm/internal/config"
 	"github.com/Sriram-PR/ccm/internal/profile"
@@ -42,7 +43,9 @@ func runPostSession(cmd *cobra.Command, args []string) error {
 	}
 
 	// Record last-used profile for `ccm which`
-	os.WriteFile(config.LastProfilePath(), []byte(profileName), 0600)
+	if err := writeFileAtomic(config.LastProfilePath(), []byte(profileName), 0600); err != nil {
+		fmt.Fprintf(os.Stderr, "warn: could not record last-used profile: %v\n", err)
+	}
 
 	// Auto-sync if configured
 	cfg, err := config.Load()
@@ -56,4 +59,29 @@ func runPostSession(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+// writeFileAtomic writes data to a file via a temp file + rename to prevent
+// partial writes on crash.
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	if err := tmp.Chmod(perm); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return os.Rename(tmpName, path)
 }
