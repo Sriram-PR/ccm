@@ -31,6 +31,7 @@ func init() {
 	profileCmd.AddCommand(profileImportCmd())
 	profileCmd.AddCommand(profileLsCmd())
 	profileCmd.AddCommand(profileRmCmd())
+	profileCmd.AddCommand(profileRenameCmd())
 
 	rootCmd.AddCommand(profileCmd)
 }
@@ -213,6 +214,45 @@ func profileRmCmd() *cobra.Command {
 			})
 			_ = config.Save(cfg)
 
+			return nil
+		},
+	}
+}
+
+func profileRenameCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "rename <old-name> <new-name>",
+		Short: "Rename a profile",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			oldName, newName := args[0], args[1]
+
+			if err := profile.Rename(oldName, newName); err != nil {
+				return err
+			}
+
+			// Update config references
+			cfg, err := config.Load()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "%s Could not load config: %v\n", yellow("warn"), err)
+			} else {
+				changed := false
+				if cfg.DefaultProfile == oldName {
+					cfg.DefaultProfile = newName
+					changed = true
+				}
+				for i, name := range cfg.Usage.RotationOrder {
+					if name == oldName {
+						cfg.Usage.RotationOrder[i] = newName
+						changed = true
+					}
+				}
+				if changed {
+					_ = config.Save(cfg)
+				}
+			}
+
+			fmt.Printf("%s Renamed '%s' to '%s'\n", green("done"), bold(oldName), bold(newName))
 			return nil
 		},
 	}

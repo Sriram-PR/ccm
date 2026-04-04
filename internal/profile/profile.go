@@ -163,6 +163,22 @@ func restoreBackupIfNeeded(profileDir string) {
 	os.WriteFile(target, data, 0600)
 }
 
+// Rename moves a profile directory from oldName to newName.
+func Rename(oldName, newName string) error {
+	if err := ValidateName(newName); err != nil {
+		return err
+	}
+	oldDir := filepath.Join(config.ProfilesDir(), oldName)
+	if _, err := os.Stat(oldDir); os.IsNotExist(err) {
+		return fmt.Errorf("profile '%s' does not exist", oldName)
+	}
+	newDir := filepath.Join(config.ProfilesDir(), newName)
+	if _, err := os.Stat(newDir); err == nil {
+		return fmt.Errorf("profile '%s' already exists", newName)
+	}
+	return os.Rename(oldDir, newDir)
+}
+
 // Remove deletes a profile directory.
 func Remove(name string) error {
 	p, err := Get(name)
