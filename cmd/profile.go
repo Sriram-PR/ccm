@@ -47,6 +47,10 @@ func profileAddCmd() *cobra.Command {
 				return err
 			}
 
+			if _, err := exec.LookPath("claude"); err != nil {
+				return fmt.Errorf("claude not found in PATH — install Claude Code first")
+			}
+
 			p, err := profile.Create(name)
 			if err != nil {
 				return err
