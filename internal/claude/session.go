@@ -122,7 +122,15 @@ func ParseSessionFile(path string, byteOffset int64) ([]TokenUsage, int64, error
 
 		ts, err := time.Parse(time.RFC3339Nano, sl.Timestamp)
 		if err != nil {
-			ts = time.Now()
+			// Skip entries with unparseable timestamps rather than
+			// mapping them to now, which would inflate the usage window.
+			if partialEOF {
+				currentOffset += int64(len(line))
+			}
+			if readErr != nil {
+				break
+			}
+			continue
 		}
 
 		// Line parsed successfully — advance offset for partial EOF lines
