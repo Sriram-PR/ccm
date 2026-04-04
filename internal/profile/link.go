@@ -13,9 +13,10 @@ import (
 // SharedItems lists what gets symlinked from a profile to the shared directory.
 var SharedItems = []string{"projects", "plans", "plugins", "settings.json"}
 
-// Link symlinks shared items from a profile into the shared directory.
+// link symlinks shared items from a profile into the shared directory.
 // If the profile has existing data for an item, it is merged into shared first.
-func Link(p Profile) error {
+// Use LinkAll for the lock-protected public API.
+func link(p Profile) error {
 	sharedDir := config.SharedDir()
 
 	for _, item := range SharedItems {
@@ -115,10 +116,11 @@ func Link(p Profile) error {
 	return nil
 }
 
-// Unlink removes symlinks and copies shared data back into the profile.
+// unlink removes symlinks and copies shared data back into the profile.
 // Copies data to a temp location first, then removes symlink, then renames
 // into place — so a crash never leaves the profile without data.
-func Unlink(p Profile) error {
+// Use UnlinkAll for the lock-protected public API.
+func unlink(p Profile) error {
 	sharedDir := config.SharedDir()
 
 	for _, item := range SharedItems {
@@ -197,7 +199,7 @@ func LinkAll() ([]string, error) {
 			return err
 		}
 		for _, p := range profiles {
-			if err := Link(p); err != nil {
+			if err := link(p); err != nil {
 				return fmt.Errorf("linking '%s': %w", p.Name, err)
 			}
 			linked = append(linked, p.Name)
@@ -219,7 +221,7 @@ func UnlinkAll() ([]string, error) {
 			if !p.IsLinked() {
 				continue
 			}
-			if err := Unlink(p); err != nil {
+			if err := unlink(p); err != nil {
 				return fmt.Errorf("unlinking '%s': %w", p.Name, err)
 			}
 			unlinked = append(unlinked, p.Name)
