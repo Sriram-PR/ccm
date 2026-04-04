@@ -1,0 +1,232 @@
+package doctor
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/Sriram-PR/ccm/internal/config"
+	"github.com/Sriram-PR/ccm/internal/profile"
+)
+
+// Severity indicates the importance of an issue.
+type Severity int
+
+const (
+	Info Severity = iota
+	Warn
+	Error
+)
+
+func (s Severity) String() string {
+	switch s {
+	case Info:
+		return "INFO"
+	case Warn:
+		return "WARN"
+	case Error:
+		return "ERROR"
+	default:
+		return "UNKNOWN"
+	}
+}
+
+// Issue represents a single problem found by the doctor.
+type Issue struct {
+	Severity    Severity
+	Category    string
+	Profile     string
+	Description string
+	Fix         string
+	AutoFixable bool
+}
+
+// RunAll executes all checks and returns discovered issues.
+func RunAll() []Issue {
+	var issues []Issue
+
+	profiles, _ := profile.List()
+	cfg, _ := config.Load()
+
+	issues = append(issues, checkOrphanedConfigRefs(cfg, profiles)...)
+	issues = append(issues, checkBrokenSymlinks(profiles)...)
+	issues = append(issues, checkUnauthenticated(profiles)...)
+	issues = append(issues, checkCredentialPerms(profiles)...)
+	issues = append(issues, checkStaleTempFiles(profiles)...)
+	issues = append(issues, checkSharedDir()...)
+
+	return issues
+}
+
+// FixIssue attempts to auto-fix an issue. Returns nil on success.
+func FixIssue(issue Issue) error {
+	if !issue.AutoFixable {
+		return fmt.Errorf("issue is not auto-fixable")
+	}
+	switch issue.Category {
+	case "credentials":
+		path := filepath.Join(config.ProfilesDir(), issue.Profile, ".credentials.json")
+		return os.Chmod(path, 0600)
+	case "tempfile":
+		// Description contains the path after "stale temp file: "
+		path := issue.Description[len("stale temp file: "):]
+		return os.RemoveAll(path)
+	default:
+		return fmt.Errorf("no auto-fix for category %q", issue.Category)
+	}
+}
+
+func checkBrokenSymlinks(profiles []profile.Profile) []Issue {
+	var issues []Issue
+	for _, p := range profiles {
+		for _, item := range profile.SharedItems {
+			path := filepath.Join(p.Dir, item)
+			fi, err := os.Lstat(path)
+			if err != nil {
+				continue // doesn't exist, not a problem
+			}
+			if fi.Mode()&os.ModeSymlink == 0 {
+				continue // not a symlink
+			}
+			// Symlink exists — check if target is valid
+			if _, err := os.Stat(path); err != nil {
+				target, _ := os.Readlink(path)
+				issues = append(issues, Issue{
+					Severity:    Error,
+					Category:    "symlink",
+					Profile:     p.Name,
+					Description: fmt.Sprintf("broken symlink %s -> %s", item, target),
+					Fix:         "ccm link",
+				})
+			}
+		}
+	}
+	return issues
+}
+
+func checkOrphanedConfigRefs(cfg config.Config, profiles []profile.Profile) []Issue {
+	var issues []Issue
+	names := make(map[string]bool)
+	for _, p := range profiles {
+		names[p.Name] = true
+	}
+
+	if cfg.DefaultProfile != "" && !names[cfg.DefaultProfile] {
+		issues = append(issues, Issue{
+			Severity:    Error,
+			Category:    "config",
+			Description: fmt.Sprintf("default_profile '%s' does not exist", cfg.DefaultProfile),
+			Fix:         "ccm config set default_profile <existing-profile>",
+		})
+	}
+
+	for _, name := range cfg.Usage.RotationOrder {
+		if !names[name] {
+			issues = append(issues, Issue{
+				Severity:    Warn,
+				Category:    "config",
+				Description: fmt.Sprintf("rotation_order references non-existent profile '%s'", name),
+				Fix:         fmt.Sprintf("ccm config set usage.rotation_order %s", strings.Join(filterExisting(cfg.Usage.RotationOrder, names), ",")),
+			})
+		}
+	}
+
+	return issues
+}
+
+func filterExisting(order []string, exists map[string]bool) []string {
+	var result []string
+	for _, name := range order {
+		if exists[name] {
+			result = append(result, name)
+		}
+	}
+	return result
+}
+
+func checkUnauthenticated(profiles []profile.Profile) []Issue {
+	var issues []Issue
+	for _, p := range profiles {
+		if !p.IsAuthenticated() {
+			issues = append(issues, Issue{
+				Severity:    Info,
+				Category:    "auth",
+				Profile:     p.Name,
+				Description: "not authenticated",
+				Fix:         fmt.Sprintf("ccm use %s", p.Name),
+			})
+		}
+	}
+	return issues
+}
+
+func checkCredentialPerms(profiles []profile.Profile) []Issue {
+	var issues []Issue
+	for _, p := range profiles {
+		credsPath := filepath.Join(p.Dir, ".credentials.json")
+		fi, err := os.Stat(credsPath)
+		if err != nil {
+			continue
+		}
+		perm := fi.Mode().Perm()
+		if perm != 0600 {
+			issues = append(issues, Issue{
+				Severity:    Warn,
+				Category:    "credentials",
+				Profile:     p.Name,
+				Description: fmt.Sprintf(".credentials.json has permissions %04o (expected 0600)", perm),
+				Fix:         "ccm doctor --fix",
+				AutoFixable: true,
+			})
+		}
+	}
+	return issues
+}
+
+func checkStaleTempFiles(profiles []profile.Profile) []Issue {
+	var issues []Issue
+	for _, p := range profiles {
+		for _, suffix := range []string{".link-tmp", ".unlink-tmp"} {
+			for _, item := range profile.SharedItems {
+				path := filepath.Join(p.Dir, item+suffix)
+				if _, err := os.Lstat(path); err == nil {
+					issues = append(issues, Issue{
+						Severity:    Warn,
+						Category:    "tempfile",
+						Profile:     p.Name,
+						Description: "stale temp file: " + path,
+						Fix:         "ccm doctor --fix",
+						AutoFixable: true,
+					})
+				}
+			}
+		}
+	}
+	return issues
+}
+
+func checkSharedDir() []Issue {
+	var issues []Issue
+	sharedDir := config.SharedDir()
+	fi, err := os.Stat(sharedDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			issues = append(issues, Issue{
+				Severity:    Info,
+				Category:    "shared",
+				Description: "shared directory does not exist (created on first link)",
+				Fix:         "ccm link",
+			})
+		}
+		return issues
+	}
+	if !fi.IsDir() {
+		issues = append(issues, Issue{
+			Severity:    Error,
+			Category:    "shared",
+			Description: "shared path exists but is not a directory",
+		})
+	}
+	return issues
+}

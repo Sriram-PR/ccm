@@ -31,7 +31,7 @@ ccm() {
     local is_use=false
     if [[ "$cmd" == "use" ]]; then
         is_use=true
-    elif [[ -n "$cmd" && "$cmd" != -* && ! " profile p config status st s usage link unlink sync shell-init post-session help completion which " =~ " $cmd " ]]; then
+    elif [[ -n "$cmd" && "$cmd" != -* && ! " profile p config status st s usage link unlink sync shell-init post-session help completion which doctor " =~ " $cmd " ]]; then
         is_use=true
     fi
     if [[ "$is_use" == true && $exit_code -eq 0 ]]; then
