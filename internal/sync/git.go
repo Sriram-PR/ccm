@@ -40,7 +40,7 @@ func Init(repo string) error {
 		}
 		defer os.RemoveAll(tmpDir)
 
-		if err := run("git", "clone", repo, tmpDir); err != nil {
+		if err := run("git", "clone", "--", repo, tmpDir); err != nil {
 			return fmt.Errorf("cloning repo: %w", err)
 		}
 
