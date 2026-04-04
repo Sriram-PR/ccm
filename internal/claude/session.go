@@ -66,7 +66,15 @@ func ParseSessionFile(path string, byteOffset int64) ([]TokenUsage, int64, error
 	currentOffset := byteOffset
 	for {
 		line, readErr := reader.ReadBytes('\n')
-		currentOffset += int64(len(line))
+
+		// For partial trailing lines at EOF (no terminating \n), defer
+		// the offset advance until we confirm the line parses as valid
+		// JSON. This prevents permanently skipping lines that are still
+		// being written by an active Claude session.
+		partialEOF := readErr != nil && len(line) > 0
+		if !partialEOF {
+			currentOffset += int64(len(line))
+		}
 
 		if len(line) > maxLineSize {
 			// Skip oversized lines
@@ -92,6 +100,9 @@ func ParseSessionFile(path string, byteOffset int64) ([]TokenUsage, int64, error
 			continue
 		}
 		if sl.Type != "assistant" || sl.Message == nil {
+			if partialEOF {
+				currentOffset += int64(len(line))
+			}
 			if readErr != nil {
 				break
 			}
@@ -100,6 +111,9 @@ func ParseSessionFile(path string, byteOffset int64) ([]TokenUsage, int64, error
 
 		var msg assistantMessage
 		if err := json.Unmarshal(sl.Message, &msg); err != nil || msg.Usage == nil {
+			if partialEOF {
+				currentOffset += int64(len(line))
+			}
 			if readErr != nil {
 				break
 			}
@@ -109,6 +123,11 @@ func ParseSessionFile(path string, byteOffset int64) ([]TokenUsage, int64, error
 		ts, err := time.Parse(time.RFC3339Nano, sl.Timestamp)
 		if err != nil {
 			ts = time.Now()
+		}
+
+		// Line parsed successfully — advance offset for partial EOF lines
+		if partialEOF {
+			currentOffset += int64(len(line))
 		}
 
 		usages = append(usages, TokenUsage{
