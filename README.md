@@ -147,7 +147,7 @@ ccm doctor --fix
 
 ### Active Session Guard
 
-Destructive operations (`profile rm`, `unlink`) are blocked while a profile has a running claude session. The shell integration (`ccm shell-init`) manages session lock files automatically.
+Destructive operations (`profile rm`, `profile rename`, `unlink`) are blocked while a profile has a running claude session. The shell integration (`ccm shell-init`) manages session lock files automatically.
 
 ## Directory Layout
 
