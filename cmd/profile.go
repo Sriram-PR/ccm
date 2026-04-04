@@ -186,7 +186,10 @@ func profileRmCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 
-			cfg, _ := config.Load()
+			cfg, err := config.Load()
+			if err != nil {
+				return fmt.Errorf("cannot verify default profile (config unreadable): %w", err)
+			}
 			if cfg.DefaultProfile == name {
 				return fmt.Errorf("cannot remove the default profile '%s' — change the default first", name)
 			}
