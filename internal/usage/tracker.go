@@ -51,8 +51,8 @@ type WindowSummary struct {
 	EntryCount   int
 }
 
-// LoadCache reads the usage cache from disk.
-func LoadCache() (*Cache, error) {
+// loadCache reads the usage cache from disk.
+func loadCache() (*Cache, error) {
 	data, err := os.ReadFile(config.UsagePath())
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -71,8 +71,8 @@ func LoadCache() (*Cache, error) {
 	return &c, nil
 }
 
-// SaveCache writes the usage cache to disk atomically.
-func SaveCache(c *Cache) error {
+// saveCache writes the usage cache to disk atomically.
+func saveCache(c *Cache) error {
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
@@ -115,14 +115,14 @@ func WithLockedCache(fn func(*Cache) error) error {
 	}
 	defer flock.Unlock(lf.Fd())
 
-	cache, err := LoadCache()
+	cache, err := loadCache()
 	if err != nil {
 		return err
 	}
 	if err := fn(cache); err != nil {
 		return err
 	}
-	return SaveCache(cache)
+	return saveCache(cache)
 }
 
 // UpdateProfile scans session files for new token usage and updates the cache.
