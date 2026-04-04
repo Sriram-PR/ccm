@@ -54,10 +54,11 @@ func CCMHome() string {
 	return filepath.Join(home, ".ccm")
 }
 
-func ProfilesDir() string { return filepath.Join(CCMHome(), "profiles") }
-func SharedDir() string   { return filepath.Join(CCMHome(), "shared") }
-func ConfigPath() string  { return filepath.Join(CCMHome(), "config.toml") }
-func UsagePath() string   { return filepath.Join(CCMHome(), "usage.json") }
+func ProfilesDir() string   { return filepath.Join(CCMHome(), "profiles") }
+func SharedDir() string     { return filepath.Join(CCMHome(), "shared") }
+func ConfigPath() string    { return filepath.Join(CCMHome(), "config.toml") }
+func UsagePath() string     { return filepath.Join(CCMHome(), "usage.json") }
+func LastProfilePath() string { return filepath.Join(CCMHome(), "last-profile") }
 
 // EnsureDirs creates the base ccm directory structure.
 func EnsureDirs() error {

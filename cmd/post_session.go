@@ -41,6 +41,9 @@ func runPostSession(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("updating usage: %w", err)
 	}
 
+	// Record last-used profile for `ccm which`
+	os.WriteFile(config.LastProfilePath(), []byte(profileName), 0600)
+
 	// Auto-sync if configured
 	cfg, _ := config.Load()
 	if cfg.Sync.AutoSync && gsync.IsInitialized() {

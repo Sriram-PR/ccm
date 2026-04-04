@@ -6,7 +6,7 @@ func TestIsKnownCommand(t *testing.T) {
 	known := []string{
 		"use", "profile", "p", "config", "status", "st", "s",
 		"usage", "link", "unlink", "sync", "shell-init", "post-session",
-		"help", "completion",
+		"which", "help", "completion",
 		"__complete", "__completeNoDesc", "__future_cobra_internal",
 	}
 	for _, name := range known {
