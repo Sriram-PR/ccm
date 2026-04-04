@@ -219,7 +219,9 @@ func profileRmCmd() *cobra.Command {
 			cfg.Usage.RotationOrder = slices.DeleteFunc(cfg.Usage.RotationOrder, func(s string) bool {
 				return s == name
 			})
-			_ = config.Save(cfg)
+			if err := config.Save(cfg); err != nil {
+				fmt.Fprintf(os.Stderr, "%s Could not update config: %v\n", yellow("warn"), err)
+			}
 
 			return nil
 		},
@@ -256,7 +258,9 @@ func profileRenameCmd() *cobra.Command {
 					}
 				}
 				if changed {
-					_ = config.Save(cfg)
+					if err := config.Save(cfg); err != nil {
+						fmt.Fprintf(os.Stderr, "%s Could not update config: %v\n", yellow("warn"), err)
+					}
 				}
 			}
 
