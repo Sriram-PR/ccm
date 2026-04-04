@@ -76,11 +76,15 @@ func Create(name string) (Profile, error) {
 	if err := ValidateName(name); err != nil {
 		return Profile{}, err
 	}
-	dir := filepath.Join(config.ProfilesDir(), name)
-	if _, err := os.Stat(dir); err == nil {
-		return Profile{}, fmt.Errorf("profile '%s' already exists", name)
+	if err := os.MkdirAll(config.ProfilesDir(), 0700); err != nil {
+		return Profile{}, fmt.Errorf("creating profiles directory: %w", err)
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	dir := filepath.Join(config.ProfilesDir(), name)
+	// Mkdir fails atomically if dir already exists, avoiding TOCTOU race.
+	if err := os.Mkdir(dir, 0700); err != nil {
+		if os.IsExist(err) {
+			return Profile{}, fmt.Errorf("profile '%s' already exists", name)
+		}
 		return Profile{}, fmt.Errorf("creating profile directory: %w", err)
 	}
 	return Profile{Name: name, Dir: dir}, nil
@@ -91,9 +95,16 @@ func Import(name, sourceDir string) (Profile, error) {
 	if err := ValidateName(name); err != nil {
 		return Profile{}, err
 	}
+	if err := os.MkdirAll(config.ProfilesDir(), 0700); err != nil {
+		return Profile{}, fmt.Errorf("creating profiles directory: %w", err)
+	}
 	dir := filepath.Join(config.ProfilesDir(), name)
-	if _, err := os.Stat(dir); err == nil {
-		return Profile{}, fmt.Errorf("profile '%s' already exists", name)
+	// Mkdir fails atomically if dir already exists, avoiding TOCTOU race.
+	if err := os.Mkdir(dir, 0700); err != nil {
+		if os.IsExist(err) {
+			return Profile{}, fmt.Errorf("profile '%s' already exists", name)
+		}
+		return Profile{}, fmt.Errorf("creating profile directory: %w", err)
 	}
 
 	src, err := os.Stat(sourceDir)
