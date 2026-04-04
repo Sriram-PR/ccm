@@ -116,21 +116,23 @@ func Import(name, sourceDir string) (Profile, error) {
 	}
 
 	// If .claude.json is missing but a backup exists, restore the latest one
-	restoreBackupIfNeeded(dir)
+	if err := restoreBackupIfNeeded(dir); err != nil {
+		fmt.Fprintf(os.Stderr, "warn: could not restore backup .claude.json: %v\n", err)
+	}
 
 	return Profile{Name: name, Dir: dir}, nil
 }
 
-func restoreBackupIfNeeded(profileDir string) {
+func restoreBackupIfNeeded(profileDir string) error {
 	target := filepath.Join(profileDir, ".claude.json")
 	if _, err := os.Stat(target); err == nil {
-		return // already exists
+		return nil // already exists
 	}
 
 	backupDir := filepath.Join(profileDir, "backups")
 	entries, err := os.ReadDir(backupDir)
 	if err != nil || len(entries) == 0 {
-		return
+		return nil
 	}
 
 	// Find the latest .claude.json backup that has full config data.
@@ -158,15 +160,33 @@ func restoreBackupIfNeeded(profileDir string) {
 		}
 	}
 	if best == "" {
-		return
+		return nil
 	}
-	latest := best
 
-	data, err := os.ReadFile(latest)
+	data, err := os.ReadFile(best)
 	if err != nil {
-		return
+		return err
 	}
-	os.WriteFile(target, data, 0600)
+	tmp, err := os.CreateTemp(profileDir, ".claude-restore-*.json.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return os.Rename(tmpName, target)
 }
 
 // Rename moves a profile directory from oldName to newName.
