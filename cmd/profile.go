@@ -241,6 +241,14 @@ func profileRenameCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			oldName, newName := args[0], args[1]
 
+			p, err := profile.Get(oldName)
+			if err != nil {
+				return err
+			}
+			if profile.IsActive(p) {
+				return fmt.Errorf("cannot rename profile '%s' — it has an active session", oldName)
+			}
+
 			if err := profile.Rename(oldName, newName); err != nil {
 				return err
 			}
