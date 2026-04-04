@@ -64,6 +64,9 @@ func configSetCmd() *cobra.Command {
 				if err := profile.ValidateName(value); err != nil {
 					return fmt.Errorf("invalid profile name: %w", err)
 				}
+				if _, err := profile.Get(value); err != nil {
+					return fmt.Errorf("profile '%s' does not exist", value)
+				}
 				cfg.DefaultProfile = value
 			case "usage.auto_switch":
 				b, err := strconv.ParseBool(value)
