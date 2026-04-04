@@ -54,6 +54,7 @@ func RunAll() []Issue {
 	issues = append(issues, checkUnauthenticated(profiles)...)
 	issues = append(issues, checkCredentialPerms(profiles)...)
 	issues = append(issues, checkStaleTempFiles(profiles)...)
+	issues = append(issues, checkStaleLocks(profiles)...)
 	issues = append(issues, checkSharedDir()...)
 
 	return issues
@@ -72,6 +73,13 @@ func FixIssue(issue Issue) error {
 		// Description contains the path after "stale temp file: "
 		path := issue.Description[len("stale temp file: "):]
 		return os.RemoveAll(path)
+	case "session-lock":
+		p, err := profile.Get(issue.Profile)
+		if err != nil {
+			return err
+		}
+		profile.CleanStaleLock(p)
+		return nil
 	default:
 		return fmt.Errorf("no auto-fix for category %q", issue.Category)
 	}
@@ -227,6 +235,30 @@ func checkSharedDir() []Issue {
 			Category:    "shared",
 			Description: "shared path exists but is not a directory",
 		})
+	}
+	return issues
+}
+
+func checkStaleLocks(profiles []profile.Profile) []Issue {
+	var issues []Issue
+	for _, p := range profiles {
+		lockPath := profile.SessionLockPath(p)
+		if lockPath == "" {
+			continue
+		}
+		if _, err := os.Stat(lockPath); err != nil {
+			continue
+		}
+		if !profile.IsActive(p) {
+			issues = append(issues, Issue{
+				Severity:    Warn,
+				Category:    "session-lock",
+				Profile:     p.Name,
+				Description: "stale session lock file (process no longer running)",
+				Fix:         "ccm doctor --fix",
+				AutoFixable: true,
+			})
+		}
 	}
 	return issues
 }
