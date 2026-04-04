@@ -63,11 +63,14 @@ Sharing
 Info
   ccm status                         Overview of profiles, sharing, config
   ccm usage [profile]                Token usage in sliding window
+  ccm which                          Show the last-used profile
+  ccm doctor [--fix]                 Check for issues; --fix auto-repairs safe ones
 
 Configuration
   ccm config show                    Print current config
   ccm config set <key> <value>       Set a config value
   ccm config get <key>               Get a config value
+  ccm config reset                   Reset config to defaults
 
 Git Sync (plans & memory only)
   ccm sync init [--repo <url>]       Initialize git sync
@@ -128,12 +131,31 @@ ccm sync init --repo git@github.com:you/claude-shared.git
 ccm sync
 ```
 
+### Health Checks (`ccm doctor`)
+
+Scans for common problems: broken symlinks, orphaned config references, wrong credential permissions, stale temp files, and stale session locks. Use `--fix` to auto-repair safe issues.
+
+```bash
+ccm doctor
+#   [ERROR] Config: default_profile 'deleted' does not exist
+#   [WARN]  Profile 'work': .credentials.json has permissions 0644 (expected 0600)
+#   2 issue(s) found (1 error(s), 1 warning(s))
+
+ccm doctor --fix
+#   [FIXED] Profile 'work': .credentials.json has permissions 0644 (expected 0600)
+```
+
+### Active Session Guard
+
+Destructive operations (`profile rm`, `unlink`) are blocked while a profile has a running claude session. The shell integration (`ccm shell-init`) manages session lock files automatically.
+
 ## Directory Layout
 
 ```
 ~/.ccm/
 ├── config.toml
 ├── usage.json
+├── last-profile             ← written by post-session for `ccm which`
 ├── profiles/
 │   ├── work/          ← CLAUDE_CONFIG_DIR
 │   │   ├── .credentials.json
