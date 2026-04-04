@@ -109,6 +109,12 @@ func Import(name, sourceDir string) (Profile, error) {
 		return Profile{}, fmt.Errorf("copying %s to %s: %w", sourceDir, dir, err)
 	}
 
+	// Enforce restrictive permissions on credentials regardless of source
+	credsPath := filepath.Join(dir, ".credentials.json")
+	if _, err := os.Stat(credsPath); err == nil {
+		os.Chmod(credsPath, 0600)
+	}
+
 	// If .claude.json is missing but a backup exists, restore the latest one
 	restoreBackupIfNeeded(dir)
 
