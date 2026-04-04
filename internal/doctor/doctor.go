@@ -40,6 +40,7 @@ type Issue struct {
 	Description string
 	Fix         string
 	AutoFixable bool
+	fixTarget   string // path to operate on during auto-fix (avoids parsing Description)
 }
 
 // RunAll executes all checks and returns discovered issues.
@@ -70,8 +71,14 @@ func FixIssue(issue Issue) error {
 		path := filepath.Join(config.ProfilesDir(), issue.Profile, ".credentials.json")
 		return os.Chmod(path, 0600)
 	case "tempfile":
-		// Description contains the path after "stale temp file: "
-		path := issue.Description[len("stale temp file: "):]
+		path := issue.fixTarget
+		// If this is a .unlink-tmp and the base item is missing, the temp
+		// is a crash-recovery artifact — rename it into place instead of deleting.
+		if base, ok := strings.CutSuffix(path, ".unlink-tmp"); ok {
+			if _, err := os.Lstat(base); os.IsNotExist(err) {
+				return os.Rename(path, base)
+			}
+		}
 		return os.RemoveAll(path)
 	case "session-lock":
 		p, err := profile.Get(issue.Profile)
@@ -206,6 +213,7 @@ func checkStaleTempFiles(profiles []profile.Profile) []Issue {
 						Description: "stale temp file: " + path,
 						Fix:         "ccm doctor --fix",
 						AutoFixable: true,
+						fixTarget:   path,
 					})
 				}
 			}

@@ -175,3 +175,61 @@ func TestFixStaleTempFile(t *testing.T) {
 		t.Error("stale temp file still exists after fix")
 	}
 }
+
+func TestFixUnlinkTmpRestoresWhenBaseMissing(t *testing.T) {
+	setup(t)
+	dir := createProfile(t, "work")
+	// Simulate crash during unlink: .unlink-tmp exists but base item does not
+	tmpPath := filepath.Join(dir, "projects.unlink-tmp")
+	os.MkdirAll(tmpPath, 0700)
+	os.WriteFile(filepath.Join(tmpPath, "data.txt"), []byte("important"), 0600)
+
+	issues := RunAll()
+	for _, i := range issues {
+		if i.Category == "tempfile" && i.AutoFixable {
+			if err := FixIssue(i); err != nil {
+				t.Fatalf("FixIssue: %v", err)
+			}
+		}
+	}
+
+	// .unlink-tmp should be gone
+	if _, err := os.Stat(tmpPath); !os.IsNotExist(err) {
+		t.Error("unlink-tmp still exists after fix")
+	}
+	// Base item should now exist with the recovered data
+	basePath := filepath.Join(dir, "projects")
+	data, err := os.ReadFile(filepath.Join(basePath, "data.txt"))
+	if err != nil {
+		t.Fatalf("recovered file not found: %v", err)
+	}
+	if string(data) != "important" {
+		t.Errorf("recovered data = %q, want %q", string(data), "important")
+	}
+}
+
+func TestFixUnlinkTmpDeletesWhenBaseExists(t *testing.T) {
+	setup(t)
+	dir := createProfile(t, "work")
+	// Both base and .unlink-tmp exist — safe to delete the temp
+	basePath := filepath.Join(dir, "projects")
+	os.MkdirAll(basePath, 0700)
+	tmpPath := filepath.Join(dir, "projects.unlink-tmp")
+	os.MkdirAll(tmpPath, 0700)
+
+	issues := RunAll()
+	for _, i := range issues {
+		if i.Category == "tempfile" && i.AutoFixable {
+			if err := FixIssue(i); err != nil {
+				t.Fatalf("FixIssue: %v", err)
+			}
+		}
+	}
+
+	if _, err := os.Stat(tmpPath); !os.IsNotExist(err) {
+		t.Error("unlink-tmp should be deleted when base exists")
+	}
+	if _, err := os.Stat(basePath); err != nil {
+		t.Error("base item should still exist")
+	}
+}
