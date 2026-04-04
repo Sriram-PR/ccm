@@ -80,7 +80,8 @@ func Load() (Config, error) {
 		return cfg, err
 	}
 	if err := toml.Unmarshal(data, &cfg); err != nil {
-		return cfg, fmt.Errorf("parsing config: %w", err)
+		fmt.Fprintf(os.Stderr, "warn: config.toml corrupted, using defaults: %v\n", err)
+		return DefaultConfig(), nil
 	}
 	return cfg, nil
 }
