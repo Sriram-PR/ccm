@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 
 	"github.com/Sriram-PR/ccm/internal/config"
@@ -124,6 +125,18 @@ func runUse(cmd *cobra.Command, args []string) error {
 		fmt.Printf(" (%s)", dim(sub))
 	}
 	fmt.Println()
+
+	// Warn if linked profile has broken symlinks
+	if p.IsLinked() {
+		for _, item := range profile.SharedItems {
+			itemPath := filepath.Join(p.Dir, item)
+			if fi, err := os.Lstat(itemPath); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+				if _, err := os.Stat(itemPath); err != nil {
+					fmt.Fprintf(os.Stderr, "%s Broken symlink: %s — run 'ccm doctor' to diagnose\n", yellow("warn"), item)
+				}
+			}
+		}
+	}
 
 	// Find claude binary
 	claudeBin, err := exec.LookPath("claude")
