@@ -5,15 +5,27 @@ Manage multiple Claude Code accounts from a single terminal. Share conversations
 ## Install
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/Sriram-PR/ccm/main/install.sh | bash
+```
+
+Or via `go install`:
+
+```bash
 go install github.com/Sriram-PR/ccm@latest
 ```
 
-Or install system-wide from source:
+Or from source:
 
 ```bash
 git clone https://github.com/Sriram-PR/ccm.git
 cd ccm
 sudo make install   # installs to /usr/local/bin
+```
+
+Update to the latest version at any time:
+
+```bash
+ccm update
 ```
 
 Then enable tab completion and usage tracking (add to `~/.bashrc` or `~/.zshrc`):
@@ -65,6 +77,7 @@ Info
   ccm usage [profile]                Token usage in sliding window
   ccm which                          Show the last-used profile
   ccm doctor [--fix]                 Check for issues; --fix auto-repairs safe ones
+  ccm update                         Update ccm to the latest version
 
 Configuration
   ccm config show                    Print current config
