@@ -231,12 +231,15 @@ func Rename(oldName, newName string) error {
 }
 
 // Remove deletes a profile directory.
+// Acquires the link lock to avoid racing with concurrent link/unlink operations.
 func Remove(name string) error {
 	p, err := Get(name)
 	if err != nil {
 		return err
 	}
-	return os.RemoveAll(p.Dir)
+	return withLinkLock(func() error {
+		return os.RemoveAll(p.Dir)
+	})
 }
 
 // IsAuthenticated checks if the profile has credentials.
