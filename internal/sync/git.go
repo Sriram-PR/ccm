@@ -30,6 +30,11 @@ func Init(repo string) error {
 	sharedDir := config.SharedDir()
 
 	if repo != "" {
+		// Reject dangerous git transport schemes (e.g. ext:: can execute arbitrary commands)
+		if strings.Contains(repo, "::") {
+			return fmt.Errorf("unsupported git URL scheme: %s", repo)
+		}
+
 		// Clone remote repo
 		if _, err := os.Stat(filepath.Join(sharedDir, ".git")); err == nil {
 			return fmt.Errorf("shared directory already has a git repo")
