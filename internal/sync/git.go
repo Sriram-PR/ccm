@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Sriram-PR/ccm/internal/config"
+	"github.com/Sriram-PR/ccm/internal/flock"
 )
 
 const gitignoreContent = `# ccm: only track plans and memory (markdown files)
@@ -97,57 +98,80 @@ func HasRemote() bool {
 	return err == nil && strings.TrimSpace(out) != ""
 }
 
+// withSyncLock acquires an advisory file lock to prevent concurrent git operations.
+func withSyncLock(fn func() error) error {
+	lockPath := filepath.Join(config.CCMHome(), "sync.lock")
+	lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return fmt.Errorf("opening sync lock: %w", err)
+	}
+	defer lf.Close()
+
+	if err := flock.Exclusive(lf.Fd()); err != nil {
+		return fmt.Errorf("acquiring sync lock: %w", err)
+	}
+	defer flock.Unlock(lf.Fd())
+
+	return fn()
+}
+
 // Sync does a full sync: commit local changes, pull, push.
 func Sync() error {
-	sharedDir := config.SharedDir()
+	return withSyncLock(func() error {
+		sharedDir := config.SharedDir()
 
-	if !IsInitialized() {
-		return fmt.Errorf("git not initialized — run: ccm sync init")
-	}
-
-	// Stage and commit any local changes
-	if err := commitLocal(sharedDir); err != nil {
-		return err
-	}
-
-	// Pull + push only if remote exists
-	if HasRemote() {
-		if err := runIn(sharedDir, "git", "pull", "--rebase", "--autostash"); err != nil {
-			return fmt.Errorf("git pull: %w", err)
+		if !IsInitialized() {
+			return fmt.Errorf("git not initialized — run: ccm sync init")
 		}
-		if err := runIn(sharedDir, "git", "push"); err != nil {
-			return fmt.Errorf("git push: %w", err)
-		}
-	}
 
-	return nil
+		// Stage and commit any local changes
+		if err := commitLocal(sharedDir); err != nil {
+			return err
+		}
+
+		// Pull + push only if remote exists
+		if HasRemote() {
+			if err := runIn(sharedDir, "git", "pull", "--rebase", "--autostash"); err != nil {
+				return fmt.Errorf("git pull: %w", err)
+			}
+			if err := runIn(sharedDir, "git", "push"); err != nil {
+				return fmt.Errorf("git push: %w", err)
+			}
+		}
+
+		return nil
+	})
 }
 
 // Push commits and pushes to remote.
 func Push() error {
-	sharedDir := config.SharedDir()
-	if !IsInitialized() {
-		return fmt.Errorf("git not initialized — run: ccm sync init")
-	}
-	if err := commitLocal(sharedDir); err != nil {
-		return err
-	}
-	if !HasRemote() {
-		return fmt.Errorf("no remote configured — run: git -C %s remote add origin <url>", sharedDir)
-	}
-	return runIn(sharedDir, "git", "push")
+	return withSyncLock(func() error {
+		sharedDir := config.SharedDir()
+		if !IsInitialized() {
+			return fmt.Errorf("git not initialized — run: ccm sync init")
+		}
+		if err := commitLocal(sharedDir); err != nil {
+			return err
+		}
+		if !HasRemote() {
+			return fmt.Errorf("no remote configured — run: git -C %s remote add origin <url>", sharedDir)
+		}
+		return runIn(sharedDir, "git", "push")
+	})
 }
 
 // Pull pulls from remote.
 func Pull() error {
-	sharedDir := config.SharedDir()
-	if !IsInitialized() {
-		return fmt.Errorf("git not initialized — run: ccm sync init")
-	}
-	if !HasRemote() {
-		return fmt.Errorf("no remote configured")
-	}
-	return runIn(sharedDir, "git", "pull", "--rebase", "--autostash")
+	return withSyncLock(func() error {
+		sharedDir := config.SharedDir()
+		if !IsInitialized() {
+			return fmt.Errorf("git not initialized — run: ccm sync init")
+		}
+		if !HasRemote() {
+			return fmt.Errorf("no remote configured")
+		}
+		return runIn(sharedDir, "git", "pull", "--rebase", "--autostash")
+	})
 }
 
 func commitLocal(dir string) error {
