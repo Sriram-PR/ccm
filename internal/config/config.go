@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/BurntSushi/toml"
+	"github.com/Sriram-PR/ccm/internal/flock"
 )
 
 const Version = "0.1.0"
@@ -108,6 +109,31 @@ func Load() (Config, error) {
 		return DefaultConfig(), nil
 	}
 	return cfg, nil
+}
+
+// WithLocked loads the config, calls fn to mutate it, and atomically saves it
+// back — all under an advisory file lock to prevent concurrent load-modify-save races.
+func WithLocked(fn func(*Config) error) error {
+	lockPath := ConfigPath() + ".lock"
+	lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return fmt.Errorf("opening config lock: %w", err)
+	}
+	defer lf.Close()
+
+	if err := flock.Exclusive(lf.Fd()); err != nil {
+		return fmt.Errorf("acquiring config lock: %w", err)
+	}
+	defer flock.Unlock(lf.Fd())
+
+	cfg, err := Load()
+	if err != nil {
+		return err
+	}
+	if err := fn(&cfg); err != nil {
+		return err
+	}
+	return Save(cfg)
 }
 
 // Save writes the config to disk atomically (write to temp, then rename).

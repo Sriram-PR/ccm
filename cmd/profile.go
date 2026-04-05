@@ -226,11 +226,13 @@ func profileRmCmd() *cobra.Command {
 			}
 			fmt.Printf("%s Profile '%s' removed\n", green("done"), bold(name))
 
-			// Scrub deleted profile from rotation_order
-			cfg.Usage.RotationOrder = slices.DeleteFunc(cfg.Usage.RotationOrder, func(s string) bool {
-				return s == name
-			})
-			if err := config.Save(cfg); err != nil {
+			// Scrub deleted profile from rotation_order (locked to prevent concurrent races)
+			if err := config.WithLocked(func(c *config.Config) error {
+				c.Usage.RotationOrder = slices.DeleteFunc(c.Usage.RotationOrder, func(s string) bool {
+					return s == name
+				})
+				return nil
+			}); err != nil {
 				fmt.Fprintf(os.Stderr, "%s Could not update config: %v\n", yellow("warn"), err)
 			}
 
