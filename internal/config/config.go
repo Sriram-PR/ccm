@@ -9,7 +9,12 @@ import (
 	"github.com/Sriram-PR/ccm/internal/flock"
 )
 
-const Version = "0.1.0"
+// Version and Commit are set at build time via -ldflags.
+// Falls back to "dev"/"unknown" for uninjected builds (go run, go install).
+var (
+	Version = "dev"
+	Commit  = "unknown"
+)
 
 type UsageConfig struct {
 	AutoSwitch           bool     `toml:"auto_switch"`
