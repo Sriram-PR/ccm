@@ -83,6 +83,16 @@ func EnsureDirs() error {
 	return nil
 }
 
+// IsCorrupted checks whether config.toml exists but fails to parse.
+func IsCorrupted() bool {
+	data, err := os.ReadFile(ConfigPath())
+	if err != nil {
+		return false // missing file is not corruption
+	}
+	var cfg Config
+	return toml.Unmarshal(data, &cfg) != nil
+}
+
 // Load reads the config file, returning defaults if it doesn't exist.
 func Load() (Config, error) {
 	cfg := DefaultConfig()

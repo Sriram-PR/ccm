@@ -56,6 +56,7 @@ func RunAll() []Issue {
 		fmt.Fprintf(os.Stderr, "warn: could not load config: %v\n", err)
 	}
 
+	issues = append(issues, checkConfigCorruption()...)
 	issues = append(issues, checkOrphanedConfigRefs(cfg, profiles)...)
 	issues = append(issues, checkBrokenSymlinks(profiles)...)
 	issues = append(issues, checkUnauthenticated(profiles)...)
@@ -96,6 +97,18 @@ func FixIssue(issue Issue) error {
 	default:
 		return fmt.Errorf("no auto-fix for category %q", issue.Category)
 	}
+}
+
+func checkConfigCorruption() []Issue {
+	if config.IsCorrupted() {
+		return []Issue{{
+			Severity:    Error,
+			Category:    "config",
+			Description: "config.toml is corrupted (falling back to defaults)",
+			Fix:         "ccm config reset",
+		}}
+	}
+	return nil
 }
 
 func checkBrokenSymlinks(profiles []profile.Profile) []Issue {
