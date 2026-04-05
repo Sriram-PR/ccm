@@ -94,6 +94,9 @@ func configSetCmd() *cobra.Command {
 					if err := profile.ValidateName(names[i]); err != nil {
 						return fmt.Errorf("invalid profile name '%s' in rotation_order: %w", names[i], err)
 					}
+					if _, err := profile.Get(names[i]); err != nil {
+						return fmt.Errorf("profile '%s' in rotation_order does not exist", names[i])
+					}
 				}
 				cfg.Usage.RotationOrder = names
 			case "sync.repo":
