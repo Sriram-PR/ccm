@@ -242,10 +242,13 @@ func Remove(name string) error {
 	})
 }
 
-// IsAuthenticated checks if the profile has credentials.
+// IsAuthenticated checks if the profile has valid credentials.
 func (p Profile) IsAuthenticated() bool {
-	_, err := os.Stat(filepath.Join(p.Dir, ".credentials.json"))
-	return err == nil
+	creds, err := p.LoadCredentials()
+	if err != nil {
+		return false
+	}
+	return creds.ClaudeAiOauth != nil
 }
 
 // IsLinked checks if the profile's projects directory is a working symlink.
