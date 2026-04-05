@@ -107,6 +107,14 @@ func Import(name, sourceDir string) (Profile, error) {
 		return Profile{}, fmt.Errorf("creating profile directory: %w", err)
 	}
 
+	// Clean up the profile directory if import fails partway through
+	success := false
+	defer func() {
+		if !success {
+			os.RemoveAll(dir)
+		}
+	}()
+
 	src, err := os.Stat(sourceDir)
 	if err != nil {
 		return Profile{}, fmt.Errorf("source directory '%s' not found", sourceDir)
@@ -131,6 +139,7 @@ func Import(name, sourceDir string) (Profile, error) {
 		fmt.Fprintf(os.Stderr, "warn: could not restore backup .claude.json: %v\n", err)
 	}
 
+	success = true
 	return Profile{Name: name, Dir: dir}, nil
 }
 
