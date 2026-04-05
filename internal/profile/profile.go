@@ -293,6 +293,35 @@ func ValidateName(name string) error {
 	return nil
 }
 
+// writeFileAtomic writes data to path via a temp file + fsync + rename.
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".copy-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	if err := tmp.Chmod(perm); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return os.Rename(tmpName, path)
+}
+
 // ephemeralDirs are directories that should be skipped during profile import.
 var ephemeralDirs = map[string]bool{
 	"sessions":    true,
@@ -332,7 +361,7 @@ func copyDir(src, dst string) error {
 			if err != nil {
 				return err
 			}
-			if err := os.WriteFile(targetPath, data, realInfo.Mode()); err != nil {
+			if err := writeFileAtomic(targetPath, data, realInfo.Mode()); err != nil {
 				return err
 			}
 			return os.Chtimes(targetPath, realInfo.ModTime(), realInfo.ModTime())
@@ -342,7 +371,7 @@ func copyDir(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(targetPath, data, info.Mode()); err != nil {
+		if err := writeFileAtomic(targetPath, data, info.Mode()); err != nil {
 			return err
 		}
 		return os.Chtimes(targetPath, info.ModTime(), info.ModTime())
