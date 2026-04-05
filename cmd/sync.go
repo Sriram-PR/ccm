@@ -81,6 +81,13 @@ func runSyncInit(cmd *cobra.Command, args []string) error {
 	}
 
 	repo, _ := cmd.Flags().GetString("repo")
+	// Fall back to configured repo if --repo flag is not provided
+	if repo == "" {
+		cfg, err := config.Load()
+		if err == nil && cfg.Sync.Repo != "" {
+			repo = cfg.Sync.Repo
+		}
+	}
 
 	if err := gsync.Init(repo); err != nil {
 		return err
