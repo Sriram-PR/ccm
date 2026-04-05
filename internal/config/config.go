@@ -41,6 +41,19 @@ func DefaultConfig() Config {
 	}
 }
 
+// CheckHome validates that a home directory can be determined.
+// Call this early (e.g. in Execute) so errors surface gracefully
+// before any path function needs to call CCMHome.
+func CheckHome() error {
+	if os.Getenv("CCM_HOME") != "" {
+		return nil
+	}
+	if _, err := os.UserHomeDir(); err != nil {
+		return fmt.Errorf("cannot determine home directory: %w\nSet $HOME or $CCM_HOME to fix this", err)
+	}
+	return nil
+}
+
 // CCMHome returns the root ccm directory (~/.ccm or $CCM_HOME).
 func CCMHome() string {
 	if v := os.Getenv("CCM_HOME"); v != "" {
@@ -48,8 +61,8 @@ func CCMHome() string {
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "fatal: cannot determine home directory: %v\nSet $HOME or $CCM_HOME to fix this.\n", err)
-		os.Exit(1)
+		// CheckHome should catch this earlier; panic as safety net.
+		panic(fmt.Sprintf("ccm: cannot determine home directory: %v", err))
 	}
 	return filepath.Join(home, ".ccm")
 }

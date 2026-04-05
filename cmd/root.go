@@ -16,6 +16,9 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute() error {
+	if err := config.CheckHome(); err != nil {
+		return err
+	}
 	rootCmd.CompletionOptions.HiddenDefaultCmd = true
 
 	// Shorthand: `ccm work -r` → `ccm use work -r`
