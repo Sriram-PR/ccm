@@ -131,7 +131,9 @@ func Import(name, sourceDir string) (Profile, error) {
 	// Enforce restrictive permissions on credentials regardless of source
 	credsPath := filepath.Join(dir, ".credentials.json")
 	if _, err := os.Stat(credsPath); err == nil {
-		os.Chmod(credsPath, 0600)
+		if err := os.Chmod(credsPath, 0600); err != nil {
+			fmt.Fprintf(os.Stderr, "warn: could not set credentials permissions to 0600: %v\n", err)
+		}
 	}
 
 	// If .claude.json is missing but a backup exists, restore the latest one
