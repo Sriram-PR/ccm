@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -161,7 +162,10 @@ func FindSessionFiles(profileDir string) ([]string, error) {
 
 	err := filepath.WalkDir(projectsDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
-			return nil // skip errors (broken symlinks, etc.)
+			if !os.IsNotExist(err) {
+				fmt.Fprintf(os.Stderr, "warn: skipping %s: %v\n", path, err)
+			}
+			return nil // skip errors (broken symlinks, permission issues, etc.)
 		}
 		// Only top-level .jsonl files in project dirs (not subagents)
 		if d.IsDir() {
