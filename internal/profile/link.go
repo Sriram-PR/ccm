@@ -301,7 +301,8 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	tmpName := tmp.Name()
-	if err := tmp.Chmod(info.Mode()); err != nil {
+	// Strip group/other bits to enforce profile directory privacy (0700)
+	if err := tmp.Chmod(info.Mode().Perm() & 0700); err != nil {
 		tmp.Close()
 		os.Remove(tmpName)
 		return err
