@@ -3,6 +3,7 @@ package doctor
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/Sriram-PR/ccm/internal/config"
@@ -101,6 +102,9 @@ func TestBrokenSymlink(t *testing.T) {
 }
 
 func TestCredentialPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("permission checks not applicable on Windows")
+	}
 	setup(t)
 	dir := createProfile(t, "work")
 	os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte(`{}`), 0644)
@@ -136,6 +140,9 @@ func TestStaleTempFiles(t *testing.T) {
 }
 
 func TestFixCredentialPerms(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("permission checks not applicable on Windows")
+	}
 	setup(t)
 	dir := createProfile(t, "work")
 	credsPath := filepath.Join(dir, ".credentials.json")

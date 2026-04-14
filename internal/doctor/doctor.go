@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/Sriram-PR/ccm/internal/config"
@@ -64,6 +65,7 @@ func RunAll() []Issue {
 	issues = append(issues, checkStaleTempFiles(profiles)...)
 	issues = append(issues, checkStaleLocks(profiles)...)
 	issues = append(issues, checkSharedDir()...)
+	issues = append(issues, checkSymlinkCapability()...)
 
 	return issues
 }
@@ -196,6 +198,9 @@ func checkUnauthenticated(profiles []profile.Profile) []Issue {
 }
 
 func checkCredentialPerms(profiles []profile.Profile) []Issue {
+	if runtime.GOOS == "windows" {
+		return nil // Windows uses ACLs, not Unix permission bits
+	}
 	var issues []Issue
 	for _, p := range profiles {
 		credsPath := filepath.Join(p.Dir, ".credentials.json")
@@ -264,6 +269,33 @@ func checkSharedDir() []Issue {
 		})
 	}
 	return issues
+}
+
+func checkSymlinkCapability() []Issue {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	// Test whether symlinks are available (requires Developer Mode on Windows)
+	dir, err := os.MkdirTemp("", "ccm-symlink-test-*")
+	if err != nil {
+		return nil
+	}
+	defer os.RemoveAll(dir)
+
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte("test"), 0600); err != nil {
+		return nil
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(target, link); err != nil {
+		return []Issue{{
+			Severity:    Error,
+			Category:    "symlink",
+			Description: "symlinks not available (required for ccm link)",
+			Fix:         "Enable Developer Mode: Settings > System > For Developers > Developer Mode",
+		}}
+	}
+	return nil
 }
 
 func checkStaleLocks(profiles []profile.Profile) []Issue {

@@ -2,6 +2,8 @@ package selfupdate
 
 import (
 	"archive/tar"
+	"archive/zip"
+	"bytes"
 	"compress/gzip"
 	"encoding/json"
 	"fmt"
@@ -70,13 +72,29 @@ func NeedsUpdate(current, latest string) bool {
 
 // FindAsset selects the correct asset for this OS/architecture.
 func FindAsset(assets []Asset) (*Asset, error) {
-	suffix := fmt.Sprintf("_%s_%s.tar.gz", runtime.GOOS, runtime.GOARCH)
+	return findAssetForOS(assets, runtime.GOOS, runtime.GOARCH)
+}
+
+func findAssetForOS(assets []Asset, goos, goarch string) (*Asset, error) {
+	ext := ".tar.gz"
+	if goos == "windows" {
+		ext = ".zip"
+	}
+	suffix := fmt.Sprintf("_%s_%s%s", goos, goarch, ext)
 	for i := range assets {
 		if strings.HasSuffix(assets[i].Name, suffix) {
 			return &assets[i], nil
 		}
 	}
-	return nil, fmt.Errorf("no asset matching %s/%s", runtime.GOOS, runtime.GOARCH)
+	return nil, fmt.Errorf("no asset matching %s/%s", goos, goarch)
+}
+
+// binaryName returns the expected binary filename in the archive.
+func binaryName() string {
+	if runtime.GOOS == "windows" {
+		return "ccm.exe"
+	}
+	return "ccm"
 }
 
 // DownloadAndReplace downloads a release asset and atomically replaces the
@@ -102,9 +120,22 @@ func DownloadAndReplace(assetURL string) error {
 		return fmt.Errorf("download returned HTTP %d", resp.StatusCode)
 	}
 
-	binaryData, err := extractBinary(resp.Body)
-	if err != nil {
-		return err
+	var binaryData []byte
+	if runtime.GOOS == "windows" {
+		// Windows releases are .zip — must read fully into memory
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return fmt.Errorf("reading archive: %w", err)
+		}
+		binaryData, err = extractBinaryFromZip(body)
+		if err != nil {
+			return err
+		}
+	} else {
+		binaryData, err = extractBinaryFromTarGz(resp.Body)
+		if err != nil {
+			return err
+		}
 	}
 
 	// Write to temp file in same directory (same filesystem = atomic rename)
@@ -135,21 +166,40 @@ func DownloadAndReplace(assetURL string) error {
 		return err
 	}
 
-	if err := os.Rename(tmpName, execPath); err != nil {
-		os.Remove(tmpName)
-		return fmt.Errorf("replacing binary: %w (try: sudo ccm update)", err)
+	if runtime.GOOS == "windows" {
+		// Windows cannot replace a running executable directly.
+		// Rename the current binary out of the way first.
+		oldPath := execPath + ".old"
+		os.Remove(oldPath) // clean up from a previous update
+		if err := os.Rename(execPath, oldPath); err != nil {
+			os.Remove(tmpName)
+			return fmt.Errorf("replacing binary: %w", err)
+		}
+		if err := os.Rename(tmpName, execPath); err != nil {
+			// Rollback: restore the old binary
+			os.Rename(oldPath, execPath)
+			os.Remove(tmpName)
+			return fmt.Errorf("replacing binary: %w", err)
+		}
+		os.Remove(oldPath) // best-effort cleanup
+	} else {
+		if err := os.Rename(tmpName, execPath); err != nil {
+			os.Remove(tmpName)
+			return fmt.Errorf("replacing binary: %w (try: sudo ccm update)", err)
+		}
 	}
 	return nil
 }
 
-// extractBinary reads a tar.gz stream and returns the ccm binary contents.
-func extractBinary(r io.Reader) ([]byte, error) {
+// extractBinaryFromTarGz reads a tar.gz stream and returns the ccm binary contents.
+func extractBinaryFromTarGz(r io.Reader) ([]byte, error) {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return nil, fmt.Errorf("decompressing archive: %w", err)
 	}
 	defer gz.Close()
 
+	name := binaryName()
 	tr := tar.NewReader(gz)
 	for {
 		hdr, err := tr.Next()
@@ -159,7 +209,7 @@ func extractBinary(r io.Reader) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("reading archive: %w", err)
 		}
-		if filepath.Base(hdr.Name) == "ccm" && !hdr.FileInfo().IsDir() {
+		if filepath.Base(hdr.Name) == name && !hdr.FileInfo().IsDir() {
 			data, err := io.ReadAll(tr)
 			if err != nil {
 				return nil, fmt.Errorf("reading binary from archive: %w", err)
@@ -167,5 +217,29 @@ func extractBinary(r io.Reader) ([]byte, error) {
 			return data, nil
 		}
 	}
-	return nil, fmt.Errorf("ccm binary not found in archive")
+	return nil, fmt.Errorf("%s binary not found in archive", name)
+}
+
+// extractBinaryFromZip reads a zip archive from memory and returns the ccm binary contents.
+func extractBinaryFromZip(data []byte) ([]byte, error) {
+	name := binaryName()
+	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, fmt.Errorf("reading zip archive: %w", err)
+	}
+	for _, f := range r.File {
+		if filepath.Base(f.Name) == name && !f.FileInfo().IsDir() {
+			rc, err := f.Open()
+			if err != nil {
+				return nil, fmt.Errorf("opening %s in archive: %w", name, err)
+			}
+			defer rc.Close()
+			binary, err := io.ReadAll(rc)
+			if err != nil {
+				return nil, fmt.Errorf("reading %s from archive: %w", name, err)
+			}
+			return binary, nil
+		}
+	}
+	return nil, fmt.Errorf("%s not found in zip archive", name)
 }

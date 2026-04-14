@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"syscall"
 
 	"github.com/Sriram-PR/ccm/internal/config"
 	"github.com/Sriram-PR/ccm/internal/profile"
@@ -148,7 +147,7 @@ func runUse(cmd *cobra.Command, args []string) error {
 	os.Setenv("CLAUDE_CONFIG_DIR", p.Dir)
 	env := os.Environ()
 
-	// exec replaces this process with claude
+	// Launch claude (on Unix this replaces the process; on Windows it runs as a child)
 	argv := append([]string{"claude"}, claudeArgs...)
-	return syscall.Exec(claudeBin, argv, env)
+	return execClaude(claudeBin, argv, env)
 }
