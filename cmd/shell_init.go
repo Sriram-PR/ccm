@@ -30,7 +30,7 @@ ccm() {
     # Detect 'ccm use <profile>' or shorthand 'ccm <profile>'
     if [[ "$cmd" == "use" ]]; then
         is_use=true; profile="${2:-}"
-    elif [[ -n "$cmd" && "$cmd" != -* && ! " profile p config status st s usage link unlink sync shell-init post-session help completion which doctor update " =~ " $cmd " ]]; then
+    elif [[ -n "$cmd" && "$cmd" != -* && ! " profile p config status st s usage link unlink sync shell-init post-session help completion which doctor update refresh " =~ " $cmd " ]]; then
         is_use=true; profile="$cmd"
     fi
 

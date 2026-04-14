@@ -402,6 +402,49 @@ func SyncProjects(p Profile) error {
 	return nil
 }
 
+// RefreshFromDefault syncs session files from the default Claude config's
+// projects directory into the shared store and then into all linked profiles.
+// Returns the number of project directories synced.
+func RefreshFromDefault(defaultProjects string) (int, error) {
+	sharedProjects := filepath.Join(config.SharedDir(), "projects")
+	if err := os.MkdirAll(sharedProjects, 0700); err != nil {
+		return 0, err
+	}
+
+	// Count projects
+	entries, err := os.ReadDir(defaultProjects)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, e := range entries {
+		if e.IsDir() {
+			count++
+		}
+	}
+
+	// Sync default → shared
+	if err := hardLinkSync(defaultProjects, sharedProjects); err != nil {
+		return 0, fmt.Errorf("syncing default→shared: %w", err)
+	}
+
+	// Sync shared → all linked profiles
+	profiles, err := List()
+	if err != nil {
+		return count, err
+	}
+	for _, p := range profiles {
+		if !p.IsLinked() {
+			continue
+		}
+		if err := SyncProjects(p); err != nil {
+			return count, fmt.Errorf("syncing to '%s': %w", p.Name, err)
+		}
+	}
+
+	return count, nil
+}
+
 // hardLinkSync ensures every file in src also exists in dst via hard links.
 // Directories are created as needed. Existing files in dst are left untouched
 // (they're already the same inode if previously hard-linked).
