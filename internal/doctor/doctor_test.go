@@ -86,7 +86,7 @@ func TestBrokenSymlink(t *testing.T) {
 	setup(t)
 	dir := createProfile(t, "work")
 	// Create a symlink to a non-existent target
-	os.Symlink("/nonexistent/target", filepath.Join(dir, "projects"))
+	os.Symlink("/nonexistent/target", filepath.Join(dir, "plans"))
 
 	issues := RunAll()
 	found := false
@@ -121,7 +121,7 @@ func TestStaleTempFiles(t *testing.T) {
 	setup(t)
 	dir := createProfile(t, "work")
 	// Create a stale .link-tmp
-	os.MkdirAll(filepath.Join(dir, "projects.link-tmp"), 0700)
+	os.MkdirAll(filepath.Join(dir, "plans.link-tmp"), 0700)
 
 	issues := RunAll()
 	found := false
@@ -159,7 +159,7 @@ func TestFixCredentialPerms(t *testing.T) {
 func TestFixStaleTempFile(t *testing.T) {
 	setup(t)
 	dir := createProfile(t, "work")
-	tmpPath := filepath.Join(dir, "projects.link-tmp")
+	tmpPath := filepath.Join(dir, "plans.link-tmp")
 	os.MkdirAll(tmpPath, 0700)
 
 	issues := RunAll()
@@ -180,7 +180,7 @@ func TestFixUnlinkTmpRestoresWhenBaseMissing(t *testing.T) {
 	setup(t)
 	dir := createProfile(t, "work")
 	// Simulate crash during unlink: .unlink-tmp exists but base item does not
-	tmpPath := filepath.Join(dir, "projects.unlink-tmp")
+	tmpPath := filepath.Join(dir, "plans.unlink-tmp")
 	os.MkdirAll(tmpPath, 0700)
 	os.WriteFile(filepath.Join(tmpPath, "data.txt"), []byte("important"), 0600)
 
@@ -198,7 +198,7 @@ func TestFixUnlinkTmpRestoresWhenBaseMissing(t *testing.T) {
 		t.Error("unlink-tmp still exists after fix")
 	}
 	// Base item should now exist with the recovered data
-	basePath := filepath.Join(dir, "projects")
+	basePath := filepath.Join(dir, "plans")
 	data, err := os.ReadFile(filepath.Join(basePath, "data.txt"))
 	if err != nil {
 		t.Fatalf("recovered file not found: %v", err)
@@ -212,9 +212,9 @@ func TestFixUnlinkTmpDeletesWhenBaseExists(t *testing.T) {
 	setup(t)
 	dir := createProfile(t, "work")
 	// Both base and .unlink-tmp exist — safe to delete the temp
-	basePath := filepath.Join(dir, "projects")
+	basePath := filepath.Join(dir, "plans")
 	os.MkdirAll(basePath, 0700)
-	tmpPath := filepath.Join(dir, "projects.unlink-tmp")
+	tmpPath := filepath.Join(dir, "plans.unlink-tmp")
 	os.MkdirAll(tmpPath, 0700)
 
 	issues := RunAll()

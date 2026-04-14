@@ -47,6 +47,13 @@ func runPostSession(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(os.Stderr, "warn: could not record last-used profile: %v\n", err)
 	}
 
+	// Sync new session files back to shared store
+	if p.IsLinked() {
+		if err := profile.SyncProjects(p); err != nil {
+			fmt.Fprintf(os.Stderr, "warn: could not sync projects: %v\n", err)
+		}
+	}
+
 	// Auto-sync if configured
 	cfg, err := config.Load()
 	if err != nil {

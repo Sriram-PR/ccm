@@ -138,6 +138,10 @@ func runUse(cmd *cobra.Command, args []string) error {
 				}
 			}
 		}
+		// Sync project sessions from shared store into profile via hard links
+		if err := profile.SyncProjects(p); err != nil {
+			fmt.Fprintf(os.Stderr, "%s Failed to sync projects: %v\n", yellow("warn"), err)
+		}
 	}
 
 	// Find claude binary

@@ -271,9 +271,9 @@ func (p Profile) IsExpired() bool {
 	return time.Now().After(exp)
 }
 
-// IsLinked checks if the profile's projects directory is a working symlink.
+// IsLinked checks if the profile's plans directory is a working symlink.
 func (p Profile) IsLinked() bool {
-	path := filepath.Join(p.Dir, "projects")
+	path := filepath.Join(p.Dir, "plans")
 	fi, err := os.Lstat(path)
 	if err != nil {
 		return false

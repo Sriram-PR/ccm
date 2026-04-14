@@ -11,7 +11,10 @@ import (
 )
 
 // SharedItems lists what gets symlinked from a profile to the shared directory.
-var SharedItems = []string{"projects", "plans", "plugins", "settings.json"}
+// NOTE: projects/ is NOT symlinked — symlinks break claude -r session discovery
+// (https://github.com/anthropics/claude-code/issues/24271). Instead, projects are
+// synced via hard links at launch time by SyncProjects.
+var SharedItems = []string{"plans", "plugins", "settings.json"}
 
 // link symlinks shared items from a profile into the shared directory.
 // If the profile has existing data for an item, it is merged into shared first.
@@ -113,6 +116,12 @@ func link(p Profile) error {
 			}
 		}
 	}
+
+	// Sync projects via hard links (not symlinks — see SharedItems comment)
+	if err := SyncProjects(p); err != nil {
+		return fmt.Errorf("syncing projects: %w", err)
+	}
+
 	return nil
 }
 
@@ -170,6 +179,7 @@ func unlink(p Profile) error {
 			return fmt.Errorf("moving %s into place: %w", item, err)
 		}
 	}
+
 	return nil
 }
 
@@ -188,6 +198,31 @@ func withLinkLock(fn func() error) error {
 	defer flock.Unlock(lf.Fd())
 
 	return fn()
+}
+
+// LinkOne links a single profile to the shared directory.
+func LinkOne(name string) error {
+	return withLinkLock(func() error {
+		p, err := Get(name)
+		if err != nil {
+			return err
+		}
+		return link(p)
+	})
+}
+
+// UnlinkOne unlinks a single profile from the shared directory.
+func UnlinkOne(name string) error {
+	return withLinkLock(func() error {
+		p, err := Get(name)
+		if err != nil {
+			return err
+		}
+		if !p.IsLinked() {
+			return fmt.Errorf("profile '%s' is not linked", name)
+		}
+		return unlink(p)
+	})
 }
 
 // LinkAll links all existing profiles to the shared directory.
@@ -229,21 +264,6 @@ func UnlinkAll() ([]string, error) {
 		return nil
 	})
 	return unlinked, err
-}
-
-// CountSharedProjects returns the number of project directories in the shared store.
-func CountSharedProjects(sharedDir string) (int, error) {
-	entries, err := os.ReadDir(filepath.Join(sharedDir, "projects"))
-	if err != nil {
-		return 0, err
-	}
-	count := 0
-	for _, e := range entries {
-		if e.IsDir() {
-			count++
-		}
-	}
-	return count, nil
 }
 
 // mergeResult holds details about a merge operation.
@@ -325,5 +345,93 @@ func copyFile(src, dst string) error {
 }
 
 func isDirItem(item string) bool {
-	return item == "projects" || item == "plans" || item == "plugins"
+	return item == "plans" || item == "plugins"
+}
+
+// CountSharedProjects returns the number of project directories in the shared store.
+func CountSharedProjects(sharedDir string) (int, error) {
+	entries, err := os.ReadDir(filepath.Join(sharedDir, "projects"))
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, e := range entries {
+		if e.IsDir() {
+			count++
+		}
+	}
+	return count, nil
+}
+
+// SyncProjects synchronises the profile's projects/ directory with the shared
+// store using hard links. Hard links avoid the symlink path-resolution bug in
+// Claude Code while still letting every profile see the same session files.
+// New or updated files in either direction are hard-linked (or copied if hard
+// linking fails). Called before launching Claude so the profile is up-to-date.
+func SyncProjects(p Profile) error {
+	sharedProjects := filepath.Join(config.SharedDir(), "projects")
+	profileProjects := filepath.Join(p.Dir, "projects")
+
+	if err := os.MkdirAll(sharedProjects, 0700); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(profileProjects, 0700); err != nil {
+		return err
+	}
+
+	// If projects/ is a legacy symlink, replace it with a real directory first.
+	if fi, err := os.Lstat(profileProjects); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if err := os.Remove(profileProjects); err != nil {
+			return fmt.Errorf("removing legacy projects symlink: %w", err)
+		}
+		if err := os.MkdirAll(profileProjects, 0700); err != nil {
+			return err
+		}
+	}
+
+	// Sync shared → profile (hard-link new files into profile)
+	if err := hardLinkSync(sharedProjects, profileProjects); err != nil {
+		return fmt.Errorf("syncing shared→profile: %w", err)
+	}
+
+	// Sync profile → shared (hard-link new files into shared)
+	if err := hardLinkSync(profileProjects, sharedProjects); err != nil {
+		return fmt.Errorf("syncing profile→shared: %w", err)
+	}
+
+	return nil
+}
+
+// hardLinkSync ensures every file in src also exists in dst via hard links.
+// Directories are created as needed. Existing files in dst are left untouched
+// (they're already the same inode if previously hard-linked).
+func hardLinkSync(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, path)
+		target := filepath.Join(dst, rel)
+
+		if d.IsDir() {
+			return os.MkdirAll(target, 0700)
+		}
+
+		// Skip if target already exists (same inode from previous hard link, or
+		// independently created file — either way, don't overwrite).
+		if _, err := os.Lstat(target); err == nil {
+			return nil
+		}
+
+		// Skip symlinks — only sync real files
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+
+		// Try hard link first; fall back to copy if cross-device
+		if err := os.Link(path, target); err != nil {
+			return copyFile(path, target)
+		}
+		return nil
+	})
 }
