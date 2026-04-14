@@ -423,9 +423,12 @@ func RefreshFromDefault(defaultProjects string) (int, error) {
 		}
 	}
 
-	// Sync default → shared
+	// Sync default ↔ shared (bidirectional)
 	if err := hardLinkSync(defaultProjects, sharedProjects); err != nil {
 		return 0, fmt.Errorf("syncing default→shared: %w", err)
+	}
+	if err := hardLinkSync(sharedProjects, defaultProjects); err != nil {
+		return 0, fmt.Errorf("syncing shared→default: %w", err)
 	}
 
 	// Sync shared → all linked profiles
@@ -445,9 +448,9 @@ func RefreshFromDefault(defaultProjects string) (int, error) {
 	return count, nil
 }
 
-// hardLinkSync ensures every file in src also exists in dst via hard links.
-// Directories are created as needed. Existing files in dst are left untouched
-// (they're already the same inode if previously hard-linked).
+// hardLinkSync ensures every file in src also exists in dst and is up-to-date.
+// New files are hard-linked (or copied if cross-device). Existing files are
+// replaced if the src version has a newer modification time.
 func hardLinkSync(src, dst string) error {
 	return filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -460,15 +463,24 @@ func hardLinkSync(src, dst string) error {
 			return os.MkdirAll(target, 0700)
 		}
 
-		// Skip if target already exists (same inode from previous hard link, or
-		// independently created file — either way, don't overwrite).
-		if _, err := os.Lstat(target); err == nil {
-			return nil
-		}
-
 		// Skip symlinks — only sync real files
 		if d.Type()&os.ModeSymlink != 0 {
 			return nil
+		}
+
+		srcInfo, err := d.Info()
+		if err != nil {
+			return err
+		}
+
+		// If target exists, only replace if src is newer
+		if dstInfo, err := os.Lstat(target); err == nil {
+			if !srcInfo.ModTime().After(dstInfo.ModTime()) {
+				return nil // dst is same age or newer, skip
+			}
+			if err := os.Remove(target); err != nil {
+				return fmt.Errorf("removing stale %s: %w", rel, err)
+			}
 		}
 
 		// Try hard link first; fall back to copy if cross-device

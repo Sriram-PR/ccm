@@ -13,10 +13,12 @@ import (
 func init() {
 	refreshCmd := &cobra.Command{
 		Use:   "refresh",
-		Short: "Sync sessions from default Claude config into linked profiles",
-		Long: `Copies new session files from ~/.claude/projects/ into the shared store,
-then syncs them to all linked profiles. Run this after using bare 'claude'
-so that 'ccm use <profile> -r' can see the latest sessions.`,
+		Short: "Sync sessions between default Claude config and linked profiles",
+		Long: `Bidirectional sync: copies new session files from ~/.claude/projects/ into
+the shared store and linked profiles, and copies sessions created through
+ccm back into ~/.claude/projects/.
+
+Run this so that 'claude -r' and 'ccm use <profile> -r' both see all sessions.`,
 		RunE: runRefresh,
 	}
 	rootCmd.AddCommand(refreshCmd)
