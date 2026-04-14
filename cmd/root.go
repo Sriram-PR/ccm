@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"bufio"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -21,6 +23,12 @@ func Execute() error {
 	}
 	rootCmd.CompletionOptions.HiddenDefaultCmd = true
 
+	// Double-click detection: if launched from Explorer with no args,
+	// run install + setup automatically instead of printing help.
+	if len(os.Args) == 1 && isDoubleClicked() {
+		return runDoubleClick()
+	}
+
 	// Shorthand: `ccm work -r` → `ccm use work -r`
 	// If the first arg isn't a known command or flag, treat it as a profile name.
 	// NOTE: This mutates os.Args before Cobra parses them. isKnownCommand must
@@ -34,6 +42,39 @@ func Execute() error {
 	}
 
 	return rootCmd.Execute()
+}
+
+func runDoubleClick() error {
+	fmt.Println()
+	fmt.Printf("  %s\n", bold("ccm — Claude Code Manager"))
+	fmt.Println()
+
+	// Step 1: Install to PATH
+	fmt.Printf("%s Installing ccm...\n", blue("::"))
+	if err := runInstall(nil, nil); err != nil {
+		fmt.Printf("\n%s Install failed: %v\n", red("✗"), err)
+		waitForEnter()
+		return err
+	}
+
+	// Step 2: Run setup wizard
+	fmt.Println()
+	fmt.Printf("%s Starting setup...\n", blue("::"))
+	fmt.Println()
+	if err := runSetup(nil, nil); err != nil {
+		fmt.Printf("\n%s Setup failed: %v\n", red("✗"), err)
+		waitForEnter()
+		return err
+	}
+
+	waitForEnter()
+	return nil
+}
+
+func waitForEnter() {
+	fmt.Println()
+	fmt.Print("Press Enter to close...")
+	bufio.NewReader(os.Stdin).ReadBytes('\n')
 }
 
 func isKnownCommand(name string) bool {

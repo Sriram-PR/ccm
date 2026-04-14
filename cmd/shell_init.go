@@ -61,7 +61,7 @@ ccm() {
     # Detect 'ccm use <profile>' or shorthand 'ccm <profile>'
     if [[ "$cmd" == "use" ]]; then
         is_use=true; profile="${2:-}"
-    elif [[ -n "$cmd" && "$cmd" != -* && ! " profile p config status st s usage link unlink sync shell-init post-session help completion which doctor update setup " =~ " $cmd " ]]; then
+    elif [[ -n "$cmd" && "$cmd" != -* && ! " profile p config status st s usage link unlink sync shell-init post-session help completion which doctor update setup install " =~ " $cmd " ]]; then
         is_use=true; profile="$cmd"
     fi
 
@@ -101,7 +101,7 @@ function ccm {
     $lockfile = ""
 
     $builtins = @("profile","p","config","status","st","s","usage","link","unlink",
-                  "sync","shell-init","post-session","help","completion","which","doctor","update","setup")
+                  "sync","shell-init","post-session","help","completion","which","doctor","update","setup","install")
 
     # Detect 'ccm use <profile>' or shorthand 'ccm <profile>'
     if ($cmd -eq "use") {
