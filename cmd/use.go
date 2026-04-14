@@ -82,6 +82,8 @@ func runUse(cmd *cobra.Command, args []string) error {
 
 	if !p.IsAuthenticated() {
 		fmt.Printf("%s Profile '%s' is not authenticated. Launching Claude to log in...\n\n", yellow("warn"), bold(profileName))
+	} else if p.IsExpired() {
+		fmt.Printf("%s Profile '%s' credentials have expired — Claude may prompt to re-authenticate\n", yellow("warn"), bold(profileName))
 	}
 
 	// Auto-switch: check usage threshold

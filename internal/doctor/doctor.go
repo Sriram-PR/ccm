@@ -60,6 +60,7 @@ func RunAll() []Issue {
 	issues = append(issues, checkOrphanedConfigRefs(cfg, profiles)...)
 	issues = append(issues, checkBrokenSymlinks(profiles)...)
 	issues = append(issues, checkUnauthenticated(profiles)...)
+	issues = append(issues, checkExpiredCredentials(profiles)...)
 	issues = append(issues, checkCredentialPerms(profiles)...)
 	issues = append(issues, checkStaleTempFiles(profiles)...)
 	issues = append(issues, checkStaleLocks(profiles)...)
@@ -188,6 +189,25 @@ func checkUnauthenticated(profiles []profile.Profile) []Issue {
 				Category:    "auth",
 				Profile:     p.Name,
 				Description: "not authenticated",
+				Fix:         fmt.Sprintf("ccm use %s", p.Name),
+			})
+		}
+	}
+	return issues
+}
+
+func checkExpiredCredentials(profiles []profile.Profile) []Issue {
+	var issues []Issue
+	for _, p := range profiles {
+		if !p.IsAuthenticated() {
+			continue
+		}
+		if p.IsExpired() {
+			issues = append(issues, Issue{
+				Severity:    Warn,
+				Category:    "auth",
+				Profile:     p.Name,
+				Description: "credentials have expired — Claude will prompt to re-authenticate",
 				Fix:         fmt.Sprintf("ccm use %s", p.Name),
 			})
 		}

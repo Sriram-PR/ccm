@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Sriram-PR/ccm/internal/config"
 )
@@ -249,6 +250,25 @@ func (p Profile) IsAuthenticated() bool {
 		return false
 	}
 	return creds.ClaudeAiOauth != nil
+}
+
+// CredentialExpiry returns when the OAuth token expires, or zero if unknown.
+func (p Profile) CredentialExpiry() time.Time {
+	creds, err := p.LoadCredentials()
+	if err != nil || creds.ClaudeAiOauth == nil || creds.ClaudeAiOauth.ExpiresAt == 0 {
+		return time.Time{}
+	}
+	// ExpiresAt is millisecond Unix timestamp (set by Claude's OAuth flow)
+	return time.UnixMilli(creds.ClaudeAiOauth.ExpiresAt)
+}
+
+// IsExpired returns true if the OAuth token has expired.
+func (p Profile) IsExpired() bool {
+	exp := p.CredentialExpiry()
+	if exp.IsZero() {
+		return false
+	}
+	return time.Now().After(exp)
 }
 
 // IsLinked checks if the profile's projects directory is a working symlink.

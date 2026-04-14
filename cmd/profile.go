@@ -163,6 +163,9 @@ func profileLsCmd() *cobra.Command {
 					} else {
 						auth = green("authenticated")
 					}
+					if p.IsExpired() {
+						auth = auth + " " + yellow("(expired)")
+					}
 				}
 
 				link := dim("isolated")
