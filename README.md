@@ -69,8 +69,9 @@ Profile Management
   ccm profile rename <old> <new>     Rename a profile (keeps credentials)
 
 Sharing
-  ccm link                           Share sessions, plans, plugins, settings
-  ccm unlink                         Stop sharing (copies data back)
+  ccm link [name]                    Share sessions, plans, plugins, settings
+  ccm unlink [name]                  Stop sharing (copies data back)
+  ccm refresh                        Sync sessions from ~/.claude into profiles
 
 Info
   ccm status                         Overview of profiles, sharing, config
@@ -99,16 +100,27 @@ Each profile is a separate `CLAUDE_CONFIG_DIR` stored under `~/.ccm/profiles/<na
 
 ### Sharing (`ccm link`)
 
-Creates symlinks so all profiles point to a single shared store:
+Creates symlinks for plans, plugins, and settings so all profiles share them. Session files (`projects/`) are synced via hard links instead of symlinks (Claude Code has a [path comparison bug](https://github.com/anthropics/claude-code/issues/24271) that breaks `claude -r` through symlinks).
 
-| Shared | Per-profile |
-|---|---|
-| `projects/` (sessions, memory) | `.credentials.json` |
-| `plans/` | `history.jsonl` |
-| `settings.json` (permissions, plugin config) | `sessions/` |
-| `plugins/` (skills, LSPs, MCP tools) | `file-history/` |
+| Shared (symlinks) | Shared (hard-link sync) | Per-profile |
+|---|---|---|
+| `plans/` | `projects/` (sessions, memory) | `.credentials.json` |
+| `settings.json` (permissions, plugin config) | | `history.jsonl` |
+| `plugins/` (skills, LSPs, MCP tools) | | `sessions/`, `file-history/` |
 
 After linking, switching profiles only changes credentials. `ccm work -r` resumes the same session regardless of which profile started it.
+
+You can link/unlink individual profiles: `ccm link work`, `ccm unlink personal`.
+
+### Refreshing sessions (`ccm refresh`)
+
+If you use bare `claude` (without ccm), new sessions go into `~/.claude/projects/` and aren't visible to ccm profiles. Run `ccm refresh` to sync them:
+
+```bash
+ccm refresh   # copies new sessions from ~/.claude into all linked profiles
+```
+
+Sessions created through `ccm use` are synced automatically.
 
 ### Auto-Switch
 
@@ -137,7 +149,7 @@ auto_sync = false
 
 ### Git Sync
 
-Only plans and project memory (small markdown files) are synced. Session JSONL files are too large for git and are shared locally via symlinks.
+Only plans and project memory (small markdown files) are synced. Session JSONL files are too large for git and are shared locally via hard links.
 
 ```bash
 ccm sync init --repo git@github.com:you/claude-shared.git
@@ -172,12 +184,13 @@ Destructive operations (`profile rm`, `profile rename`, `unlink`) are blocked wh
 ├── profiles/
 │   ├── work/          ← CLAUDE_CONFIG_DIR
 │   │   ├── .credentials.json
-│   │   ├── projects/  → ../../shared/projects
+│   │   ├── projects/  ← real dir, files hard-linked to shared
+│   │   ├── plans/     → ../../shared/plans
 │   │   ├── plugins/   → ../../shared/plugins
 │   │   └── ...
 │   └── personal/
 └── shared/
-    ├── projects/      ← conversations live here
+    ├── projects/      ← conversations (synced via hard links)
     ├── plans/
     ├── plugins/
     └── settings.json
