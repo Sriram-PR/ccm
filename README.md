@@ -4,11 +4,21 @@ Manage multiple Claude Code accounts from a single terminal. Share conversations
 
 ## Install
 
+### Linux / macOS
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Sriram-PR/ccm/main/install.sh | bash
 ```
 
-Or via `go install`:
+### Windows (PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/Sriram-PR/ccm/main/install.ps1 | iex
+```
+
+### All platforms
+
+Via `go install`:
 
 ```bash
 go install github.com/Sriram-PR/ccm@latest
@@ -19,7 +29,8 @@ Or from source:
 ```bash
 git clone https://github.com/Sriram-PR/ccm.git
 cd ccm
-sudo make install   # installs to /usr/local/bin
+make install        # Linux/macOS — installs to /usr/local/bin
+go build -o ccm .   # Windows — then move ccm.exe to a directory in PATH
 ```
 
 Update to the latest version at any time:
@@ -28,14 +39,41 @@ Update to the latest version at any time:
 ccm update
 ```
 
-Then enable tab completion and usage tracking (add to `~/.bashrc` or `~/.zshrc`):
+### Shell Integration
+
+Enable tab completion and usage tracking:
+
+**Bash/Zsh** (add to `~/.bashrc` or `~/.zshrc`):
 
 ```bash
 eval "$(ccm shell-init)"
-eval "$(ccm completion bash)"   # or zsh/fish
+eval "$(ccm completion bash)"   # or zsh
+```
+
+**PowerShell** (add to `$PROFILE`):
+
+```powershell
+Invoke-Expression (& ccm shell-init --shell powershell)
 ```
 
 ## Quick Start
+
+The fastest way to get started on any platform:
+
+```
+ccm setup
+```
+
+The interactive setup wizard will:
+1. Check that Claude Code is installed
+2. Create your first profile and launch Claude Code to log in
+3. Optionally create additional profiles
+4. Set your default profile
+5. Show shell integration and next steps
+
+> **Tip:** To exit a Claude Code session during setup, type `/exit` or press `Ctrl+C`.
+
+### Manual Setup (Linux / macOS)
 
 ```bash
 # 1. Import your existing Claude config
@@ -54,16 +92,55 @@ ccm link
 ccm work -r    # resumes the session you started with "main"
 ```
 
+### Manual Setup (Windows PowerShell)
+
+```powershell
+# 1. Create your first profile (opens Claude Code to log in)
+ccm profile add work
+ccm use work
+# Claude Code launches — log in with your account, then type /exit to return
+
+# 2. Add a second profile
+ccm profile add personal
+ccm use personal
+# Log in with a different account, then /exit
+
+# 3. List your profiles
+ccm profile ls
+
+# 4. Switch between profiles (shorthand)
+ccm work                   # launch with "work" account
+ccm personal               # launch with "personal" account
+ccm work -r                # resume last session
+ccm work -p "fix the bug"  # start with a prompt
+
+# 5. Share sessions between profiles (requires Developer Mode)
+ccm link
+
+# 6. Set a default profile
+ccm config set default_profile work
+ccm use                    # launches the default
+
+# 7. Remove a profile
+ccm profile rm personal
+
+# 8. Check for issues
+ccm doctor
+```
+
 ## Commands
 
 ```
+Getting Started
+  ccm setup                          Interactive first-time setup wizard
+
 Daily Use
   ccm <profile> [args]               Shorthand for ccm use (most common)
   ccm use <profile> [claude-args]    Launch Claude Code with a profile
 
 Profile Management
   ccm profile add <name>             Create a profile and authenticate
-  ccm profile import <name> [dir]    Import existing ~/.claude as a profile
+  ccm profile import <name> [dir]    Import existing config dir as a profile
   ccm profile ls                     List profiles with status
   ccm profile rm <name>              Remove a profile
   ccm profile rename <old> <new>     Rename a profile (keeps credentials)
@@ -91,11 +168,32 @@ Git Sync (plans & memory only)
   ccm sync push / pull               One-way sync
 ```
 
+### Importing an Existing Config
+
+If you already have Claude Code set up and want to bring your existing config into ccm:
+
+**Linux / macOS:**
+
+```bash
+ccm profile import main              # imports from ~/.claude (default)
+ccm profile import main ~/path/to/dir  # import from a custom directory
+```
+
+**Windows (PowerShell):**
+
+```powershell
+ccm profile import main              # imports from default Claude config dir
+ccm profile import main "$env:APPDATA\.claude"  # import from a custom directory
+```
+
 ## How It Works
 
 ### Profiles
 
 Each profile is a separate `CLAUDE_CONFIG_DIR` stored under `~/.ccm/profiles/<name>/`. Each has its own credentials but can share everything else.
+
+- **Linux / macOS:** `~/.ccm/profiles/<name>/`
+- **Windows:** `C:\Users\<you>\.ccm\profiles\<name>\`
 
 ### Sharing (`ccm link`)
 
@@ -110,11 +208,13 @@ Creates symlinks so all profiles point to a single shared store:
 
 After linking, switching profiles only changes credentials. `ccm work -r` resumes the same session regardless of which profile started it.
 
+> **Windows:** `ccm link` requires Developer Mode to be enabled for symlink support. See [Platform Support](#platform-support) below.
+
 ### Auto-Switch
 
 When a profile's token usage exceeds a threshold, `ccm use` automatically switches to the next profile in rotation.
 
-```bash
+```
 ccm work
 # >>> Profile 'work' exceeded threshold (5.2M tokens in 5h window)
 # >>> Switching to 'personal'
@@ -148,6 +248,8 @@ ccm sync
 
 Scans for common problems: broken symlinks, orphaned config references, wrong credential permissions, stale temp files, and stale session locks. Use `--fix` to auto-repair safe issues.
 
+**Linux / macOS:**
+
 ```bash
 ccm doctor
 #   [ERROR] Config: default_profile 'deleted' does not exist
@@ -158,11 +260,24 @@ ccm doctor --fix
 #   [FIXED] Profile 'work': .credentials.json has permissions 0644 (expected 0600)
 ```
 
+**Windows (PowerShell):**
+
+```powershell
+ccm doctor
+#   [ERROR] symlink: symlinks not available (required for ccm link)
+#            Fix: Enable Developer Mode: Settings > System > For Developers > Developer Mode
+#   1 issue(s) found (1 error(s))
+```
+
+> **Note:** On Windows, credential permission checks are skipped (Windows uses ACLs instead of Unix permission bits). The doctor will check for symlink capability instead.
+
 ### Active Session Guard
 
 Destructive operations (`profile rm`, `profile rename`, `unlink`) are blocked while a profile has a running claude session. The shell integration (`ccm shell-init`) manages session lock files automatically.
 
 ## Directory Layout
+
+**Linux / macOS:**
 
 ```
 ~/.ccm/
@@ -183,9 +298,41 @@ Destructive operations (`profile rm`, `profile rename`, `unlink`) are blocked wh
     └── settings.json
 ```
 
+**Windows:**
+
+```
+C:\Users\<you>\.ccm\
+├── config.toml
+├── usage.json
+├── last-profile
+├── profiles\
+│   ├── work\          ← CLAUDE_CONFIG_DIR
+│   │   ├── .credentials.json
+│   │   ├── projects\  → ..\..\shared\projects  (symlink, requires Developer Mode)
+│   │   ├── plugins\   → ..\..\shared\plugins
+│   │   └── ...
+│   └── personal\
+└── shared\
+    ├── projects\
+    ├── plans\
+    ├── plugins\
+    └── settings.json
+```
+
 ## Platform Support
 
-Linux and macOS only. ccm uses `syscall.Exec` for process replacement and `flock(2)` for advisory file locking, neither of which are available on Windows.
+Linux, macOS, and Windows are all supported.
+
+| Feature | Linux/macOS | Windows |
+|---|---|---|
+| Core commands | Full support | Full support |
+| `ccm link` (symlinks) | Works | Requires [Developer Mode](https://learn.microsoft.com/en-us/windows/apps/get-started/enable-your-device-for-development) |
+| Shell integration | Bash/Zsh | PowerShell |
+| Process launch | `syscall.Exec` (replaces process) | Subprocess with exit code forwarding |
+| File locking | `flock(2)` | `LockFileEx` |
+| `ccm doctor` permissions | Checks `0600` on credentials | Skipped (Windows uses ACLs) |
+
+**Windows note:** `ccm link` creates symlinks, which require Developer Mode to be enabled (Settings > System > For Developers > Developer Mode). Run `ccm doctor` to verify symlink support.
 
 ## License
 
