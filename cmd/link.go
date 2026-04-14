@@ -49,7 +49,10 @@ func runLink(cmd *cobra.Command, args []string) error {
 	// Link a single profile
 	if len(args) == 1 {
 		name := args[0]
-		if err := profile.LinkOne(name); err != nil {
+		stop := startSpinner("Linking " + name + "...")
+		err := profile.LinkOne(name)
+		stop()
+		if err != nil {
 			return err
 		}
 		fmt.Printf("%s Linked %s\n", green("done"), bold(name))
@@ -67,7 +70,9 @@ func runLink(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("no profiles found — run: ccm profile add <name>")
 	}
 
+	stop := startSpinner("Linking profiles...")
 	linked, err := profile.LinkAll()
+	stop()
 	if err != nil {
 		return err
 	}
@@ -96,7 +101,10 @@ func runUnlink(cmd *cobra.Command, args []string) error {
 		if profile.IsActive(p) {
 			return fmt.Errorf("cannot unlink — profile '%s' has an active session", name)
 		}
-		if err := profile.UnlinkOne(name); err != nil {
+		stop := startSpinner("Unlinking " + name + "...")
+		err = profile.UnlinkOne(name)
+		stop()
+		if err != nil {
 			return err
 		}
 		fmt.Printf("%s Unlinked %s (data copied back)\n", green("done"), bold(name))
@@ -114,7 +122,9 @@ func runUnlink(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	stop := startSpinner("Unlinking profiles...")
 	unlinked, err := profile.UnlinkAll()
+	stop()
 	if err != nil {
 		return err
 	}

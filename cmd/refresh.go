@@ -37,8 +37,10 @@ func runRefresh(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("no default Claude projects found at %s", defaultProjects)
 	}
 
-	// Sync default → shared
+	// Sync default → shared → all linked profiles
+	stop := startSpinner("Syncing sessions...")
 	synced, err := profile.RefreshFromDefault(defaultProjects)
+	stop()
 	if err != nil {
 		return err
 	}

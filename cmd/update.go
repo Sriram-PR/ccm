@@ -18,9 +18,9 @@ func init() {
 }
 
 func runUpdate(cmd *cobra.Command, args []string) error {
-	fmt.Printf("%s Checking for updates...\n", blue("info"))
-
+	stop := startSpinner("Checking for updates...")
 	release, err := selfupdate.LatestRelease()
+	stop()
 	if err != nil {
 		return fmt.Errorf("checking latest release: %w", err)
 	}
@@ -40,7 +40,10 @@ func runUpdate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("no binary available for this platform: %w", err)
 	}
 
-	if err := selfupdate.DownloadAndReplace(asset.BrowserDownloadURL); err != nil {
+	stop = startSpinner("Downloading v" + latest + "...")
+	err = selfupdate.DownloadAndReplace(asset.BrowserDownloadURL)
+	stop()
+	if err != nil {
 		return err
 	}
 

@@ -31,7 +31,10 @@ Only plans/ and memory/ directories are tracked (session JSONL is excluded).`,
 			if err := config.EnsureDirs(); err != nil {
 				return err
 			}
-			if err := gsync.Push(); err != nil {
+			stop := startSpinner("Pushing...")
+			err := gsync.Push()
+			stop()
+			if err != nil {
 				return err
 			}
 			fmt.Printf("%s Pushed to remote\n", green("done"))
@@ -46,7 +49,10 @@ Only plans/ and memory/ directories are tracked (session JSONL is excluded).`,
 			if err := config.EnsureDirs(); err != nil {
 				return err
 			}
-			if err := gsync.Pull(); err != nil {
+			stop := startSpinner("Pulling...")
+			err := gsync.Pull()
+			stop()
+			if err != nil {
 				return err
 			}
 			fmt.Printf("%s Pulled from remote\n", green("done"))
@@ -67,7 +73,10 @@ func runSync(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("git not initialized — run: ccm sync init")
 	}
 
-	if err := gsync.Sync(); err != nil {
+	stop := startSpinner("Syncing...")
+	err := gsync.Sync()
+	stop()
+	if err != nil {
 		return err
 	}
 
@@ -89,7 +98,10 @@ func runSyncInit(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	if err := gsync.Init(repo); err != nil {
+	stop := startSpinner("Initializing git sync...")
+	err := gsync.Init(repo)
+	stop()
+	if err != nil {
 		return err
 	}
 
