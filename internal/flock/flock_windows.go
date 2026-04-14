@@ -2,14 +2,29 @@
 
 package flock
 
-import "fmt"
+import "golang.org/x/sys/windows"
 
-// Exclusive is not supported on Windows.
+// Exclusive acquires an exclusive lock on the given file descriptor.
 func Exclusive(fd uintptr) error {
-	return fmt.Errorf("file locking not supported on Windows")
+	ol := new(windows.Overlapped)
+	return windows.LockFileEx(
+		windows.Handle(fd),
+		windows.LOCKFILE_EXCLUSIVE_LOCK,
+		0,   // reserved
+		1,   // lock 1 byte
+		0,   // high
+		ol,
+	)
 }
 
-// Unlock is a no-op on Windows.
+// Unlock releases a lock on the given file descriptor.
 func Unlock(fd uintptr) error {
-	return nil
+	ol := new(windows.Overlapped)
+	return windows.UnlockFileEx(
+		windows.Handle(fd),
+		0, // reserved
+		1, // unlock 1 byte
+		0, // high
+		ol,
+	)
 }
